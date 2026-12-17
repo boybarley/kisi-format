@@ -1,0 +1,40 @@
+A byte sama           : 54/54
+B nilai == dequant f32 : 54/54
+B' (info, bukan syarat) mx.dequantize di dtype asli membulatkan hasil ke bf16/f16, jadi beda di 36 kombinasi:
+    bfloat16 b2 g32: 2198/12288 elemen
+    bfloat16 b2 g64: 1964/12288 elemen
+    bfloat16 b2 g128: 1705/12288 elemen
+    bfloat16 b3 g32: 5565/12288 elemen
+    bfloat16 b3 g64: 5820/12288 elemen
+    bfloat16 b3 g128: 4696/12288 elemen
+    bfloat16 b4 g32: 8185/12288 elemen
+    bfloat16 b4 g64: 8188/12288 elemen
+    bfloat16 b4 g128: 7883/12288 elemen
+    bfloat16 b5 g32: 9819/12288 elemen
+    bfloat16 b5 g64: 9822/12288 elemen
+    bfloat16 b5 g128: 9030/12288 elemen
+    bfloat16 b6 g32: 10620/12288 elemen
+    bfloat16 b6 g64: 10844/12288 elemen
+    bfloat16 b6 g128: 10803/12288 elemen
+    bfloat16 b8 g32: 11557/12288 elemen
+    bfloat16 b8 g64: 11416/12288 elemen
+    bfloat16 b8 g128: 11676/12288 elemen
+    float16 b2 g32: 2102/12288 elemen
+    float16 b2 g64: 1798/12288 elemen
+    float16 b2 g128: 1643/12288 elemen
+    float16 b3 g32: 5680/12288 elemen
+    float16 b3 g64: 5141/12288 elemen
+    float16 b3 g128: 4821/12288 elemen
+    float16 b4 g32: 8009/12288 elemen
+    float16 b4 g64: 8257/12288 elemen
+    float16 b4 g128: 7891/12288 elemen
+    float16 b5 g32: 9477/12288 elemen
+    float16 b5 g64: 9722/12288 elemen
+    float16 b5 g128: 9516/12288 elemen
+    float16 b6 g32: 10559/12288 elemen
+    float16 b6 g64: 10798/12288 elemen
+    float16 b6 g128: 10621/12288 elemen
+    float16 b8 g32: 11425/12288 elemen
+    float16 b8 g64: 11620/12288 elemen
+    float16 b8 g128: 11725/12288 elemen
+SEMUA COCOK

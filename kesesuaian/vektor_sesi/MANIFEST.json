@@ -1,0 +1,215 @@
+{
+ "kit": "KSESI003 session conformance",
+ "kit_version": 1,
+ "spec": "KSESI-003.md",
+ "model": "../vektor/v1_qwen35.kisi4",
+ "vectors": [
+  {
+   "file": "s_pos0.ksesi",
+   "valid": true,
+   "rule": null,
+   "about": "pos 0: recurrent blocks only, no KV rows",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "2e5366a1a8d155d95d328ed986c68c54c0c8954a033ddff488b667873bad8435"
+  },
+  {
+   "file": "s_f32.ksesi",
+   "valid": true,
+   "rule": null,
+   "about": "pos 3, every block F32",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "eb8f0374f727716a6737e243b5f06bfa9ea2b896bc304df12a931f2657b00ac0"
+  },
+  {
+   "file": "s_f64.ksesi",
+   "valid": true,
+   "rule": null,
+   "about": "pos 3, every block F64",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "69fc4736687d6b1cba16ab40aaece758c1dbe5664d53dc7a6125f9aed421ca1d"
+  },
+  {
+   "file": "s_kv_f16.ksesi",
+   "valid": true,
+   "rule": null,
+   "about": "recurrent F32, KV cache F16",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "050b7de3f20fe07d0eb31d29e097aaa571de7e4fa17a5821b2736b880b055721"
+  },
+  {
+   "file": "x_E01_magic.ksesi",
+   "valid": false,
+   "rule": "E01",
+   "about": "wrong magic",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "ed99092153c2ba6d3a37b7bb42a347de07dbe78e00d6b1d2ca373a01ad8849b3"
+  },
+  {
+   "file": "x_E01_version.ksesi",
+   "valid": false,
+   "rule": "E01",
+   "about": "version 2",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "68da12597c528fa6d0a9efd217ae771fb4135da3cafd47c1787e8d2d3a838860"
+  },
+  {
+   "file": "x_E02_flags.ksesi",
+   "valid": false,
+   "rule": "E02",
+   "about": "flags not zero",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "a55abdafb5fbe41077fd8fdd740b21e1224ad16223c8eba124a2b3b2f402cd1d"
+  },
+  {
+   "file": "x_E02_reserved.ksesi",
+   "valid": false,
+   "rule": "E02",
+   "about": "reserved header byte not zero",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "c53decfc57657f86fac9da519842a1fefbfcdcc09b9997389f0c9ada55b1f388"
+  },
+  {
+   "file": "x_E03_truncated.ksesi",
+   "valid": false,
+   "rule": "E03",
+   "about": "file shorter than file_size",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "34ebc08a041286bec7589bc04aff6b2ff2c94c5829b9bdf6292f8fc2e93d5b0f"
+  },
+  {
+   "file": "x_E04_ids_ne_pos.ksesi",
+   "valid": false,
+   "rule": "E04",
+   "about": "n_ids differs from pos",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "c894a395bf1d4b69f80d474415482bce925f224cccbbdc83c22b238bfc8b237f"
+  },
+  {
+   "file": "x_E04_tab_off.ksesi",
+   "valid": false,
+   "rule": "E04",
+   "about": "block table misplaced",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "e9c99ebfb1487071812b5ddb475c878d8defa5c0dc0cfd9062257db8e42f8798"
+  },
+  {
+   "file": "x_E05_content.ksesi",
+   "valid": false,
+   "rule": "E05",
+   "about": "one data bit flipped, hash not updated",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "48f32d91474a49e6e115336aaeff672cc3ec8d8dbcf554d329013df9366d5670"
+  },
+  {
+   "file": "x_E06_duplicate.ksesi",
+   "valid": false,
+   "rule": "E06",
+   "about": "two blocks for (layer 1, attn_k)",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "b02ed267684de6c84f481677fbbb1cec66bcb99deda049a3cc2d833f391f3fdd"
+  },
+  {
+   "file": "x_E06_kind.ksesi",
+   "valid": false,
+   "rule": "E06",
+   "about": "unknown block kind 9",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "b33600dcbedb6ede34ac4edbc7bb15c92a5ea49945adc6ac8b0c15bda9c318af"
+  },
+  {
+   "file": "x_E07_unaligned.ksesi",
+   "valid": false,
+   "rule": "E07",
+   "about": "block offset not 16 KiB aligned",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "eaa66f480f0d858d9ae105effc3ad647ed450a9170ea41c7f0d52b5fe7015d15"
+  },
+  {
+   "file": "x_E07_overlap.ksesi",
+   "valid": false,
+   "rule": "E07",
+   "about": "two blocks share bytes",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "fe234843c2734e17a6dc868d4ed13b7778903d27cf782798ff999d36d6485978"
+  },
+  {
+   "file": "x_E07_kv_rows.ksesi",
+   "valid": false,
+   "rule": "E07",
+   "about": "KV rows differ from pos",
+   "needs_model": false,
+   "needs_verify": false,
+   "sha256": "4bdc9e9e58b6237a7a5bb0289c5cc2deb671d1140586d8276072c8f6f0a12be6"
+  },
+  {
+   "file": "x_E08_model.ksesi",
+   "valid": false,
+   "rule": "E08",
+   "about": "meta_hash64 of another model",
+   "needs_model": true,
+   "needs_verify": false,
+   "sha256": "2a1d00a45f2930a4d5be0450bd361d2e0d44c85e63ff871c52746afbf8b6317e"
+  },
+  {
+   "file": "x_E08_token.ksesi",
+   "valid": false,
+   "rule": "E08",
+   "about": "token id equal to vocab",
+   "needs_model": true,
+   "needs_verify": false,
+   "sha256": "c2288960eddafb04aa1383ed1eb57fea4f1f37d690e3f0f9f3aabefba1bd9ad7"
+  },
+  {
+   "file": "x_E09_missing.ksesi",
+   "valid": false,
+   "rule": "E09",
+   "about": "attn_v block missing",
+   "needs_model": true,
+   "needs_verify": false,
+   "sha256": "7d7c3d8c79d8b6be8304cc61f2e52d502b2d43d91c4f0151754112cf67b8924a"
+  },
+  {
+   "file": "x_E09_shape.ksesi",
+   "valid": false,
+   "rule": "E09",
+   "about": "conv_state shape transposed",
+   "needs_model": true,
+   "needs_verify": false,
+   "sha256": "f2d39b73e5b20b2a3bb4b6bcba03430efb4622d3fd9653bf7124ae4daefdd6f8"
+  },
+  {
+   "file": "x_E09_bf16_state.ksesi",
+   "valid": false,
+   "rule": "E09",
+   "about": "recurrent state stored as BF16",
+   "needs_model": true,
+   "needs_verify": false,
+   "sha256": "a94c94e1ebff28a7a7389faca8ce377cedee2e0fec026cf8031fd83d8ff44d8e"
+  },
+  {
+   "file": "x_E10_nan.ksesi",
+   "valid": false,
+   "rule": "E10",
+   "about": "NaN inside the delta state",
+   "needs_model": false,
+   "needs_verify": true,
+   "sha256": "b92b37dbfe7b38f2b8607aa762c03241b23d58dbb81a987b68f3cab90900a9a9"
+  }
+ ]
+}

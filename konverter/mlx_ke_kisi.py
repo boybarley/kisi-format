@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Boy Barley, Bihaba — Team Pasai Aceh
+"""Konverter 0.4: checkpoint MLX (mlx_lm) -> KISI 4.2 (minor 2) dengan menyalin byte, tanpa kuantisasi ulang.
+
+    python3 -I mlx_ke_kisi.py FOLDER_MLX keluar.kisi4 [--selftest uji.json] [--kartu kartu.json]
+                              [--norma deteksi|mlx|hf] [--shard GB] [--peta peta.tsv] [--visi bawa|buang]
+                              [--mtp-dari FOLDER_HF] [--profil 1|2]
+
+--profil 2 (0.4, KISI 4.3.0): profil versi 2 dalam berkas minor 3 (compat_minor 0), sama dengan kisi_konversi.py
+--profil 2: RoPE berskala, daftar EOS, sampling bawaan dari generation_config.json dan lapis MTP ada di profil.
+Untuk MoE (keluarga 3) mrope_section ikut juga di ekstensi keluarga 3. Hanya pembaca 4.3 yang menerimanya; bawaan
+--profil 1 menghasilkan berkas yang sama byte dengan versi 0.3.
+
+Masukan: folder MLX (config.json + *.safetensors, juga hasil mlx_lm.convert dari model Qwen3.5 / Qwen3.5-MoE /
+Qwen3). Setiap bobot terkuantisasi MLX (U32 + .scales + .biases, mode affine) menjadi QPACK dengan byte yang sama;
+tensor lain (BF16/F16/F32: norm, konv1d, A_log, dt_bias, ...) disalin apa adanya. Satu-satunya tensor yang dihitung
+adalah rope.inv_freq (A.2). config.json, generation_config.json, tokenizer.json, tokenizer_config.json,
+special_tokens_map.json dan chat_template.jinja ikut disimpan byte demi byte di seksi files.
+
+Nama: profil 1/2 memakai nama A.2 (L<i>.qkv, ...). Lapis MoE (profil 3, provisional) memakai akhiran nama MLX:
+L<i>.mlp.switch_mlp.{gate,up,down}_proj (ahli di dimensi pertama), L<i>.mlp.gate, L<i>.mlp.shared_expert.*,
+L<i>.mlp.shared_expert_gate. Tensor MTP ikut sebagai mtp.* (nama tanpa awalan model, misalnya mtp.fc.weight;
+lapis -1; byte sumber, terkuantisasi -> QPACK dengan NAMA.scales / NAMA.biases). mlx_lm sendiri membuang mtp.* saat
+konversi, jadi kebanyakan checkpoint MLX tidak membawanya; kartu mencatat mtp_num_hidden_layers dan jumlah tensor yang
+benar-benar ada. Menara visi (vision_tower.*, model.visual.*) ikut sebagai visual.* (0.3; nama tanpa awalan, lapis
+-1, byte sumber; terkuantisasi -> QPACK; tensor > 4 dimensi disimpan rata [d0, sisa] dengan bentuk asli di kartu);
+--visi buang memakai perilaku lama. RoPE berskala (YaRN/linear) dicatat di kartu ("rope"); parameternya juga ada di
+config.json tertanam. Jenis RoPE lain ditolak. Nama lain yang tidak dikenal membuat konversi gagal, supaya
+tidak ada bobot yang hilang diam-diam.
+
+--mtp-dari FOLDER_HF (0.3): mlx_lm membuang kepala MTP. Opsi ini mengambil mtp.* dari folder HF asli model itu
+dan menggabungkannya: matriks (>= 2 dimensi, kolom kelipatan grup) dikuantisasi QPACK dengan bit/grup dasar checkpoint
+MLX (identik byte dengan mx.quantize), tensor lain disalin. Bila norm model utama tersimpan (1 + w) (norm_plus_one 0),
+norm MTP diberi + 1 dengan cara yang sama dengan sanitize mlx_lm (float32 lalu dibulatkan ke dtype sumber), supaya
+satu konvensi berlaku untuk seluruh berkas. Kartu mencatat asal MTP dan hasil cek "base": norm akhir dan satu matriks
+terkuantisasi checkpoint MLX dibandingkan dengan folder HF. Bila beda, model MLX kemungkinan sudah di-fine-tune dan
+kepala MTP base bisa kurang cocok (kartu mencatatnya; uji penerimaan MTP tetap di engine).
+
+Norm: mlx_lm menyimpan norm Qwen3.5 sebagai (1 + w) (sanitize menambah 1 saat membaca HF). --norma deteksi
+(bawaan) memakai tata letak konv1d: [C, K, 1] berarti checkpoint MLX -> norm_plus_one = 0 (bobot dipakai apa
+adanya), [C, 1, K] berarti folder HF -> norm_plus_one = 1. --norma mlx / hf memaksa salah satunya.
+
+--selftest menanam seksi uji diri (spek 19), misalnya hasil alat/buat_selftest_mlx.py. --shard GB membagi payload
+ke berkas shard (spek 18). --peta menulis tabel nama MLX -> nama KISI dan SHA-256 tiap tensor.
+Butuh RAM sekitar ukuran keluaran (berkas dibangun di memori, bobot sumber dibaca lewat mmap).
+"""
+import hashlib
+import json
+import mmap
+import os
+import struct
+import sys
+
+_SINI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_SINI, "..", "ref"))
+sys.path.insert(0, _SINI)
+import kisi_ref  # noqa: E402
+from kisi_konversi import (BERKAS_IKUT, PETA_LAPIS, Gagal, bentuk_visi, inti_mtp, inti_visi, inv_freq,  # noqa: E402
+                           kartu_rope, ke_qpack, pack_profil, profil_dari_config, profil_v2, rope_dari_config)
+import kisi_konversi  # noqa: E402
+
+VERSI = "mlx_ke_kisi.py 0.3"
+VERSI_P2 = "mlx_ke_kisi.py 0.4 (profil 2, KISI 4.3.0)"
+AWALAN = ("language_model.model.", "model.language_model.", "model.")
+BERKAS_IKUT_MLX = tuple(BERKAS_IKUT) + ("special_tokens_map.json",)
+ST_DT = ("BF16", "F16", "F32")
+DELTA = {"qkv", "z", "b", "a", "konv", "dt_bias", "A_log", "gn", "keluar"}
+ATTN = {"q", "k", "v", "o", "qn", "kn"}
+MOE = ("mlp.switch_mlp.gate_proj", "mlp.switch_mlp.up_proj", "mlp.switch_mlp.down_proj", "mlp.gate",
+       "mlp.shared_expert.gate_proj", "mlp.shared_expert.up_proj", "mlp.shared_expert.down_proj",
+       "mlp.shared_expert_gate")
+_HF_KE_KISI = {hf.rsplit(".weight", 1)[0] if hf.endswith(".weight") else hf: k for k, hf in PETA_LAPIS}
+
+
+class Sumber:
+    """Semua *.safetensors folder MLX lewat mmap: {nama: (dtype, bentuk, memoryview, berkas)}."""
+
+    def __init__(self, folder):
+        self.peta, self._mm = {}, []
+        berkas = sorted(f for f in os.listdir(folder) if f.endswith(".safetensors"))
+        if not berkas:
+            raise Gagal("tidak ada *.safetensors di %s" % folder)
+        for nm in berkas:
+            f = open(os.path.join(folder, nm), "rb")
+            mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+            f.close()
+            self._mm.append(mm)
+            if len(mm) < 8:
+                raise Gagal("%s terlalu kecil" % nm)
+            n = struct.unpack_from("<Q", mm, 0)[0]
+            if n > 100 << 20 or 8 + n > len(mm):
+                raise Gagal("%s: header safetensors tidak sah" % nm)
+            hdr = json.loads(mm[8:8 + n].decode("utf-8"))
+            basis, mv = 8 + n, memoryview(mm)
+            for k, v in hdr.items():
+                if k == "__metadata__":
+                    continue
+                a, b = v["data_offsets"]
+                if not (0 <= a <= b <= len(mm) - basis):
+                    raise Gagal("%s: tensor %s di luar berkas" % (nm, k))
+                if k in self.peta:
+                    raise Gagal("tensor %s ganda antar-shard" % k)
+                self.peta[k] = (v["dtype"], list(v["shape"]), mv[basis + a:basis + b], nm)
+
+    def tutup(self):
+        self.peta = {}
+        for mm in self._mm:
+            try:
+                mm.close()
+            except BufferError:
+                pass
+
+
+def nama_kisi(dasar):
+    """Nama MLX tanpa .weight/.scales/.biases -> (nama KISI, lapis) atau None bila tidak dikenal."""
+    v = inti_visi(dasar)
+    if v is not None:
+        return v + ".weight", -1
+    m = inti_mtp(dasar)
+    if m is not None:
+        return m + ".weight", -1
+    if dasar in ("language_model.lm_head", "lm_head"):
+        return "kepala", -1
+    inti = None
+    for aw in AWALAN:
+        if dasar.startswith(aw):
+            inti = dasar[len(aw):]
+            break
+    if inti is None:
+        inti = dasar
+    if inti == "embed_tokens":
+        return "emb", -1
+    if inti == "norm":
+        return "norm_akhir", -1
+    if inti.startswith("layers."):
+        bag = inti.split(".", 2)
+        if len(bag) == 3 and bag[1].isdigit():
+            l, akhir = int(bag[1]), bag[2]
+            if akhir in _HF_KE_KISI:
+                return "L%d.%s" % (l, _HF_KE_KISI[akhir]), l
+            if akhir in MOE:
+                return "L%d.%s" % (l, akhir), l
+    return None
+
+
+def kuantisasi_cfg(cfg):
+    q = cfg.get("quantization") or cfg.get("quantization_config") or {}
+    if not isinstance(q, dict):
+        raise Gagal("config: quantization harus objek")
+    mode = q.get("mode", "affine")
+    if mode != "affine":
+        raise Gagal('mode kuantisasi "%s" bukan affine; QPACK hanya untuk affine MLX' % mode)
+    return q
+
+
+def bit_grup(q, jalur):
+    """bits/group_size untuk modul MLX `jalur` (tanpa .weight): override per jalur, lalu global."""
+    o = q.get(jalur)
+    if isinstance(o, dict):
+        if o.get("mode", "affine") != "affine":
+            raise Gagal("%s: mode kuantisasi bukan affine" % jalur)
+        return int(o.get("bits", q.get("bits", 0))), int(o.get("group_size", q.get("group_size", 0)))
+    return int(q.get("bits", 0)), int(q.get("group_size", 0))
+
+
+def _plus_satu(dt, data):
+    """w + 1 seperti sanitize mlx_lm: dijumlah float32, dibulatkan (ke genap terdekat) ke dtype sumber."""
+    import numpy as np
+    x = kisi_konversi._ke_f32(dt, data).astype(np.float32) + np.float32(1.0)
+    return kisi_konversi._f32_ke(dt, x.astype(np.float32))
+
+
+def norm_mtp(inti):
+    """RMSNorm (1 + w) di kepala MTP Qwen3.5: pre_fc_norm_*, input/post_attention_layernorm, q/k_norm, mtp.norm.
+    Norm bergerbang DeltaNet (linear_attn.norm) memakai w apa adanya, sama dengan model utama."""
+    akhir = inti[:-len(".weight")].rsplit(".", 1)[-1] if inti.endswith(".weight") else ""
+    return "norm" in akhir and ".linear_attn." not in inti
+
+
+def mtp_dari_hf(folder_hf, p, q, tc, st_mlx, modul, kisi_ke_dasar):
+    """-> (tensor baru, baris peta, blok kartu). Lihat --mtp-dari di atas."""
+    with open(os.path.join(folder_hf, "config.json"), encoding="utf-8") as f:
+        cfg_hf = json.load(f)
+    tch = cfg_hf.get("text_config") if isinstance(cfg_hf.get("text_config"), dict) else cfg_hf
+    for kunci in ("hidden_size", "vocab_size", "num_hidden_layers", "num_attention_heads", "head_dim"):
+        if tch.get(kunci) != tc.get(kunci):
+            raise Gagal("--mtp-dari: %s folder HF (%s) beda dengan checkpoint MLX (%s); bukan model yang sama"
+                        % (kunci, tch.get(kunci), tc.get(kunci)))
+    hf = kisi_konversi.baca_safetensors(folder_hf)
+    bits, grup = int(q.get("bits", 0)), int(q.get("group_size", 0))
+    if bits not in kisi_ref.QBITS or grup not in (32, 64, 128):
+        raise Gagal("--mtp-dari: checkpoint MLX tanpa bits/group_size dasar yang sah")
+    baru, peta, norm_plus = [], [], 0
+    for k in sorted(hf):
+        inti = inti_mtp(k)
+        if inti is None:
+            continue
+        dt, bentuk, data = hf[k]
+        if dt not in ST_DT:
+            raise Gagal("--mtp-dari: %s dtype %s belum didukung" % (k, dt))
+        if len(inti.encode("utf-8")) + len(".scales") > kisi_ref.NAME_LEN:
+            raise Gagal("--mtp-dari: nama terlalu panjang: %s" % inti)
+        if len(bentuk) >= 2 and bentuk[-1] % grup == 0 and bentuk[-1] * bits % 32 == 0:
+            qb, sb, bb = ke_qpack(dt, bentuk, data, bits, grup)
+            sbentuk = bentuk[:-1] + [bentuk[-1] // grup]
+            baru.append((inti, "QPACK", list(bentuk), qb, -1, {"bits": bits, "group": grup,
+                                                               "scales": inti + ".scales", "biases": inti + ".biases"}))
+            baru.append((inti + ".scales", dt, sbentuk, sb, -1))
+            baru.append((inti + ".biases", dt, sbentuk, bb, -1))
+            peta.extend([("hf:" + k, inti), ("hf:" + k + " (skala)", inti + ".scales"),
+                         ("hf:" + k + " (bias)", inti + ".biases")])
+        else:
+            if len(bentuk) == 1 and norm_mtp(inti) and p["norm_plus_one"] == 0:
+                data = _plus_satu(dt, data)
+                norm_plus += 1
+            baru.append((inti, dt, list(bentuk), data, -1))
+            peta.append(("hf:" + k, inti))
+    if not baru:
+        raise Gagal("--mtp-dari: folder HF tidak membawa tensor mtp.*")
+
+    # cek base: norm akhir dan satu matriks terkuantisasi, dari folder HF dengan cara mlx_lm
+    banding = []
+    nm_norm = kisi_ke_dasar.get("norm_akhir")
+    hf_norm = kisi_konversi.cari(hf, "norm.weight")
+    if nm_norm and hf_norm is not None:
+        dt, _, mv, _ = st_mlx[modul[nm_norm]["weight"]]
+        harap = _plus_satu(hf_norm[0], hf_norm[2]) if p["norm_plus_one"] == 0 else hf_norm[2]
+        banding.append(("norm_akhir", dt == hf_norm[0] and bytes(mv) == bytes(harap)))
+    for nk in sorted(kisi_ke_dasar, key=lambda n: (len(n), n)):
+        m = modul[kisi_ke_dasar[nk]]
+        if not nk.startswith("L") or "scales" not in m or "." not in nk:
+            continue
+        lap, akhir = nk.split(".", 1)
+        hf_nm = dict(PETA_LAPIS).get(akhir)
+        sumber = kisi_konversi.cari(hf, "layers.%s.%s" % (lap[1:], hf_nm)) if hf_nm else None
+        if sumber is None:
+            continue
+        b2, g2 = bit_grup(q, kisi_ke_dasar[nk])
+        qb, sb, bb = ke_qpack(sumber[0], sumber[1], sumber[2], b2, g2)
+        sama = (bytes(st_mlx[m["weight"]][2]) == qb and bytes(st_mlx[m["scales"]][2]) == sb and
+                bytes(st_mlx[m["biases"]][2]) == bb)
+        banding.append((nk, sama))
+        break
+    cocok = bool(banding) and all(x for _, x in banding)
+    kartu = {"source": "hf (--mtp-dari %s)" % os.path.basename(os.path.normpath(folder_hf)),
+             "hf_tensors": sum(1 for k in hf if inti_mtp(k) is not None),
+             "quantization": {"bits": bits, "group_size": grup, "same_as": "mlx.core.quantize 0.32.5"},
+             "norm_plus_one_applied": norm_plus,
+             "base_check": {"compared": [n for n, _ in banding], "match": cocok}}
+    if not cocok:
+        kartu["base_check"]["note"] = ("bobot checkpoint MLX beda dengan folder HF: model kemungkinan sudah di-fine-tune "
+                                       "(atau folder HF bukan base-nya); kepala MTP base bisa kurang cocok, ukur "
+                                       "tingkat penerimaan draft di engine sebelum dipakai")
+    return baru, peta, kartu
+
+
+def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_gb=None, peta=None, visi="bawa",
+             mtp_dari=None, profil_versi=1):
+    with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
+        cfg = json.load(f)
+    tc = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
+    tc = dict(tc)
+    ne = int(tc.get("num_experts") or 0)
+    if ne and not tc.get("intermediate_size"):
+        tc["intermediate_size"] = tc.get("moe_intermediate_size") or 0
+    cfg2 = dict(cfg)
+    if "text_config" in cfg2:
+        cfg2["text_config"] = tc
+    else:
+        cfg2 = tc
+    p, jenis = profil_dari_config(cfg2)
+    rope = rope_dari_config(cfg2)
+    padat = p["family"] == 2
+    q = kuantisasi_cfg(cfg)
+    src = Sumber(folder)
+    st = src.peta
+    D, V = p["dim"], p["vocab"]
+
+    # kelompokkan per modul
+    modul, dibuang, visi_utuh, visi_ada = {}, [], {}, 0
+    for k, (dt, bentuk, mv, nm) in st.items():
+        if inti_visi(k) is not None:
+            visi_ada += 1
+            if visi == "buang":
+                dibuang.append(k)
+                continue
+        for akh in (".weight", ".scales", ".biases"):
+            if k.endswith(akh):
+                dasar, jenis_t = k[:-len(akh)], akh[1:]
+                break
+        else:
+            if inti_mtp(k) is not None:
+                raise Gagal("tensor MTP tanpa akhiran .weight/.scales/.biases: %s" % k)
+            if inti_visi(k) is not None:              # visi: .bias dan sejenisnya, nama dipakai utuh
+                visi_utuh[k] = inti_visi(k)
+                continue
+            dasar, jenis_t = k, "weight"          # dt_bias, A_log
+        modul.setdefault(dasar, {})[jenis_t] = k
+    tak_dikenal = sorted(d for d in modul if nama_kisi(d) is None)
+    if tak_dikenal:
+        raise Gagal("nama tensor MLX tidak dikenal (%d): %s" % (len(tak_dikenal), ", ".join(tak_dikenal[:8])))
+
+    tensors, baris_peta, tak_terpakai = [], [], []
+    kisi_ke_dasar = {}
+    for dasar in sorted(modul):
+        nk, lapis = nama_kisi(dasar)
+        if nk in kisi_ke_dasar:
+            raise Gagal("dua tensor MLX menjadi %s: %s, %s" % (nk, kisi_ke_dasar[nk], dasar))
+        kisi_ke_dasar[nk] = dasar
+    if p["tie"] and "kepala" in kisi_ke_dasar:
+        tak_terpakai.append(kisi_ke_dasar.pop("kepala"))     # sama dengan mlx_lm: lm_head diabaikan bila tie
+    kisi_ke_dasar_awal = dict(kisi_ke_dasar)
+
+    # jenis lapis dari tensor yang benar-benar ada, harus sama dengan config
+    for l, j in enumerate(jenis):
+        ada_delta = ("L%d.qkv" % l) in kisi_ke_dasar
+        ada_attn = ("L%d.q" % l) in kisi_ke_dasar
+        if padat:
+            if not ada_attn or ada_delta:
+                raise Gagal("lapis %d: Qwen3 padat butuh tensor atensi saja" % l)
+        elif ada_delta == ada_attn or (j == 5) != ada_delta:
+            raise Gagal("lapis %d: jenis di config (%s) tidak cocok dengan tensor di checkpoint"
+                        % (l, "DeltaNet" if j == 5 else "atensi"))
+
+    # norma
+    konv = [st[modul[kisi_ke_dasar[n]]["weight"]][1] for n in kisi_ke_dasar if n.endswith(".konv")]
+    if padat:
+        p["norm_plus_one"], asal_norma = 0, "Qwen3: RMSNorm biasa"
+    elif norma == "deteksi":
+        if not konv:
+            raise Gagal("tidak ada konv1d untuk mendeteksi tata letak; pakai --norma mlx atau hf")
+        mlx = all(len(b) == 3 and b[2] == 1 and b[1] != 1 for b in konv)
+        hf = all(len(b) == 3 and b[1] == 1 for b in konv)
+        if mlx == hf:
+            raise Gagal("tata letak konv1d campur/tak jelas %s; pakai --norma mlx atau hf" % konv[:2])
+        p["norm_plus_one"] = 0 if mlx else 1
+        asal_norma = ("deteksi: konv1d [C,K,1] (sanitize mlx_lm sudah dijalankan) -> norm (1+w) tersimpan, "
+                      "norm_plus_one 0") if mlx else "deteksi: konv1d [C,1,K] (gaya HF) -> norm_plus_one 1"
+    else:
+        p["norm_plus_one"] = 0 if norma == "mlx" else 1
+        asal_norma = "dipaksa --norma %s" % norma
+
+    def tambah(nk, lapis, harap=None):
+        dasar = kisi_ke_dasar.pop(nk, None)
+        if dasar is None:
+            raise Gagal("tensor %s tidak ada di checkpoint" % nk)
+        m = modul[dasar]
+        kw = m.get("weight")
+        if kw is None:
+            raise Gagal("%s: tidak ada .weight" % dasar)
+        dt, bentuk, mv, _ = st[kw]
+        if "scales" in m:
+            if dt != "U32" or "biases" not in m:
+                raise Gagal("%s: bobot terkuantisasi harus U32 dengan .scales dan .biases (affine)" % dasar)
+            bits, grup = bit_grup(q, dasar)          # kunci override mlx_lm = jalur modul = nama tanpa .weight
+            sdt, sb, smv, _ = st[m["scales"]]
+            bdt, bb, bmv, _ = st[m["biases"]]
+            kolom = bentuk[-1] * 32 // bits if bits else 0
+            logis = bentuk[:-1] + [kolom]
+            if (bits not in kisi_ref.QBITS or grup not in (32, 64, 128) or bentuk[-1] * 32 % bits or
+                    kolom % grup or sb != bentuk[:-1] + [kolom // grup] or bb != sb or sdt != bdt or
+                    sdt not in ST_DT):
+                raise Gagal("%s: kuantisasi tidak cocok dengan config (bits %s, grup %s, bentuk %s, skala %s %s)"
+                            % (dasar, bits, grup, bentuk, sdt, sb))
+            if harap is not None and logis != harap:
+                raise Gagal("%s: bentuk %s, harap %s" % (dasar, logis, harap))
+            tensors.append((nk, "QPACK", logis, mv, lapis, {"bits": bits, "group": grup, "scales": nk + ".scales",
+                                                              "biases": nk + ".biases"}))
+            tensors.append((nk + ".scales", sdt, sb, smv, lapis))
+            tensors.append((nk + ".biases", bdt, bb, bmv, lapis))
+            baris_peta.extend([(kw, nk), (m["scales"], nk + ".scales"), (m["biases"], nk + ".biases")])
+        else:
+            if dt not in ST_DT:
+                raise Gagal("%s: dtype %s belum didukung" % (kw, dt))
+            if nk.endswith(".konv") and len(bentuk) == 3:
+                if bentuk[2] == 1:
+                    bentuk = [bentuk[0], bentuk[1]]         # MLX [C, K, 1]
+                elif bentuk[1] == 1:
+                    bentuk = [bentuk[0], bentuk[2]]         # HF [C, 1, K]: byte sama
+            if harap is not None and bentuk != harap:
+                raise Gagal("%s: bentuk %s, harap %s" % (kw, bentuk, harap))
+            tensors.append((nk, dt, bentuk, mv, lapis))
+            baris_peta.append((kw, nk))
+
+    tambah("emb", -1, [V, D])
+    tambah("norm_akhir", -1, [D])
+    if not p["tie"]:
+        tambah("kepala", -1, [V, D])
+    tensors.append(("rope.inv_freq", "F32", [p["rot_dim"] // 2], inv_freq(p["rope_theta"], p["rot_dim"]), -1))
+    for l, j in enumerate(jenis):
+        for kn, _hf in PETA_LAPIS:
+            if (j == 5 and kn in ATTN) or (j == 6 and kn in DELTA):
+                continue
+            if ne and kn in ("ffn_gate", "ffn_up", "ffn_down"):
+                continue
+            tambah("L%d.%s" % (l, kn), l)
+        if ne:
+            for akh in MOE:
+                if "shared" in akh and ("L%d.%s" % (l, akh)) not in kisi_ke_dasar:
+                    continue
+                tambah("L%d.%s" % (l, akh), l)
+    mtp = sorted(n for n in kisi_ke_dasar if n.startswith("mtp."))
+    for nk in mtp:
+        tambah(nk, -1)
+    mtp_kartu = None
+    if mtp_dari:
+        if mtp:
+            raise Gagal("--mtp-dari: checkpoint MLX sudah membawa tensor mtp.*; pilih salah satu sumber")
+        baru, peta_mtp, mtp_kartu = mtp_dari_hf(mtp_dari, p, q, tc, st, modul, dict(kisi_ke_dasar_awal))
+        tensors.extend(baru)
+        baris_peta.extend(peta_mtp)
+        mtp = sorted(t[0] for t in baru if not t[0].endswith((".scales", ".biases")))
+    visi_nama = sorted(n for n in kisi_ke_dasar if n.startswith("visual."))
+    for k, nk in visi_utuh.items():
+        visi_nama.append(nk)
+        kisi_ke_dasar[nk] = k
+        modul[k] = {"weight": k}
+    visi_rata = {}
+    for nk in sorted(visi_nama):
+        if len(nk.encode("utf-8")) + len(".scales") > kisi_ref.NAME_LEN:
+            raise Gagal("nama tensor visi terlalu panjang (> %d byte): %s" % (kisi_ref.NAME_LEN, nk))
+        kw = modul[kisi_ke_dasar[nk]]["weight"]
+        dt, bentuk, mv, berkas_st = st[kw]
+        if len(bentuk) > 4:
+            if "scales" in modul[kisi_ke_dasar[nk]]:
+                raise Gagal("%s: tensor visi terkuantisasi > 4 dimensi belum didukung" % kw)
+            visi_rata[nk] = list(bentuk)
+            st[kw] = (dt, bentuk_visi(bentuk), mv, berkas_st)
+        tambah(nk, -1)
+    if kisi_ke_dasar:
+        raise Gagal("tensor tidak terpakai: %s" % ", ".join(sorted(kisi_ke_dasar.values())[:8]))
+
+    lapis = [{"kind": j, "heads": p["nv"] if j == 5 else p["heads"]} for j in jenis]
+    profil = pack_profil(p)
+    hdr_moe = {}
+    if ne:
+        top = int(tc.get("num_experts_per_tok") or 0)
+        mf = int(tc.get("moe_intermediate_size") or 0)
+        sf = int(tc.get("shared_expert_intermediate_size") or 0)
+        if not (1 <= top <= ne and mf >= 1):
+            raise Gagal("config MoE tidak lengkap (num_experts_per_tok, moe_intermediate_size)")
+        for x in lapis:
+            x.update(num_experts=ne, expert_dim=mf, top_k=top)
+        p3 = dict(p)
+        p3["family"] = 3
+        e = dict.fromkeys(kisi_ref.PROFILE3_KEYS, 0)
+        e.update(num_experts=ne, top_k=top, moe_ffn=mf, shared_ffn=sf, norm_topk=1 if tc.get("norm_topk_prob", True)
+                 else 0, ple_layers=bytes(32))
+        if profil_versi == 2 and kisi_konversi.mrope_profil(rope, p):  # profil 2: blok dan ekstensi sama (R05)
+            e["mrope0"], e["mrope1"], e["mrope2"] = kisi_konversi.mrope_profil(rope, p)
+        b1 = kisi_ref._PROFILE.pack(*[p3[k] for k in kisi_ref.PROFILE_KEYS])
+        b3 = kisi_ref._PROFILE3.pack(*[e[k] for k in kisi_ref.PROFILE3_KEYS])
+        profil = b1 + bytes(128 - len(b1)) + b3
+        profil += bytes(kisi_ref.PROFILE3_BYTES - len(profil))
+        hdr_moe = {"num_experts": ne, "expert_dim": mf, "top_k": top}
+
+    kartu_obj = {"license": "lihat model asal",
+                 "source": {"format": "mlx", "config_model_type": tc.get("model_type"),
+                            "quantization": {k: v for k, v in q.items() if not isinstance(v, dict)},
+                            "quantization_overrides": sum(1 for v in q.values() if isinstance(v, dict)),
+                            "dropped_tensors": len(dibuang)},
+                 "converter": VERSI, "copy": "bobot, skala dan bias disalin byte demi byte dari safetensors MLX",
+                 "norm": asal_norma}
+    if rope["type"] != "default":
+        kartu_obj["rope"] = kartu_rope(rope, "config.json")
+        kartu_obj["rope"]["mlx_lm"] = ("mlx_lm 0.32.2 YarnRoPE mengabaikan attention_factor dan truncate dari config"
+                                       if rope["type"] == "yarn" else "sama dengan mlx_lm")
+    if visi_ada:
+        kartu_obj["visi"] = {"tensors_in_source": visi_ada, "tensors": len(visi_nama), "carried": bool(visi_nama),
+                             "names": "visual.* (nama sumber tanpa awalan model, lapis -1, byte sumber; "
+                                      "terkuantisasi -> QPACK)",
+                             "source_layout": "mlx",
+                             "note": "engine KISI saat ini teks saja; tensor visi disimpan untuk dipakai nanti tanpa "
+                                     "konversi ulang" if visi_nama else "dibuang (--visi buang)"}
+        if visi_rata:
+            kartu_obj["visi"]["reshaped"] = visi_rata
+    n_mtp = int(tc.get("mtp_num_hidden_layers") or 0)
+    if n_mtp or mtp:
+        kartu_obj["mtp"] = {"layers": n_mtp, "dedicated_embeddings": bool(tc.get("mtp_use_dedicated_embeddings")),
+                            "tensors": len(mtp), "names": "mtp.* (nama tanpa awalan model, lapis -1)",
+                            "norm": ("disalin apa adanya; mlx_lm tidak memproses mtp.* (sanitize membuangnya), jadi "
+                                     "norm MTP bisa masih gaya HF walau norm_plus_one model utama 0: periksa asalnya")
+                            if p["norm_plus_one"] == 0 else "disalin apa adanya; konvensi sama dengan model utama"}
+        if n_mtp and not mtp:
+            kartu_obj["mtp"]["note"] = "config menyebut lapis MTP, tetapi checkpoint tidak membawa tensor mtp.*"
+        if mtp_kartu:
+            kartu_obj["mtp"]["norm"] = ("norm MTP dari HF diberi + 1 seperti sanitize mlx_lm; konvensi sama dengan model "
+                                        "utama" if p["norm_plus_one"] == 0 else "disalin apa adanya")
+            kartu_obj["mtp"].update(mtp_kartu)
+    if kartu:
+        with open(kartu, encoding="utf-8") as f:
+            ext = json.load(f)
+        if not isinstance(ext, dict):
+            raise Gagal("kartu harus objek JSON")
+        kartu_obj.update(ext)
+    berkas = []
+    for nm in BERKAS_IKUT_MLX:
+        jalur = os.path.join(folder, nm)
+        if os.path.isfile(jalur):
+            with open(jalur, "rb") as f:
+                berkas.append((nm, f.read()))
+    st_obj = None
+    if selftest:
+        with open(selftest, encoding="utf-8") as f:
+            st_obj = json.load(f)
+    p_tok = dict(p)
+    p_tok["has_tokenizer"] = 0
+    if profil_versi == 2:
+        profil, kartu_obj["profile_v2"] = profil_v2(profil, p, cfg, folder, rope, kisi_konversi.mtp_lapis(mtp),
+                                                    tc.get("mtp_use_dedicated_embeddings"), n_mtp, bool(visi_nama))
+        kartu_obj["converter"] = VERSI_P2
+        if "rope" in kartu_obj:
+            kartu_obj["rope"]["note"] = ("penskalaan RoPE ada di profil versi 2 (KISI 4.3.0); rope.inv_freq = "
+                                         "frekuensi dasar")
+    n = kisi_ref.write_kisi(keluar, dim=D, heads=p["heads"], vocab=V, tensors=tensors, layers=lapis, tokenizer=None,
+                            provenance=kartu_obj, minor=3 if profil_versi == 2 else 2, profile=profil, digests=True, files=berkas or None,
+                            selftest=st_obj, shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None, **hdr_moe)
+    if peta:
+        sha = {t[0]: hashlib.sha256(t[3]).hexdigest() for t in tensors}
+        with open(peta, "w", encoding="utf-8") as f:
+            f.write("mlx\tkisi\tsha256\n")
+            for a, b in baris_peta:
+                f.write("%s\t%s\t%s\n" % (a, b, sha[b]))
+            f.write("(dihitung)\trope.inv_freq\t%s\n" % sha["rope.inv_freq"])
+            for a in sorted(dibuang + tak_terpakai):
+                f.write("%s\t(dibuang)\t-\n" % a)
+    del tensors
+    src.tutup()
+    return n, len(baris_peta), len(dibuang) + len(tak_terpakai)
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(__doc__)
+        return 2
+    opsi = lambda n: argv[argv.index(n) + 1] if n in argv else None
+    norma = opsi("--norma") or "deteksi"
+    if norma not in ("deteksi", "mlx", "hf"):
+        print("GAGAL: --norma harus deteksi, mlx atau hf", file=sys.stderr)
+        return 2
+    shard = float(opsi("--shard")) if opsi("--shard") else None
+    visi = opsi("--visi") or "bawa"
+    mtp_dari = opsi("--mtp-dari")
+    profil_versi = opsi("--profil") or "1"
+    if profil_versi not in ("1", "2"):
+        print("GAGAL: --profil harus 1 atau 2", file=sys.stderr)
+        return 2
+    if visi not in ("bawa", "buang"):
+        print("GAGAL: --visi harus bawa atau buang", file=sys.stderr)
+        return 2
+    try:
+        n, salin, buang = konversi(argv[1], argv[2], selftest=opsi("--selftest"), kartu=opsi("--kartu"),
+                                   norma=norma, shard_gb=shard, peta=opsi("--peta"), visi=visi,
+                                   mtp_dari=mtp_dari, profil_versi=int(profil_versi))
+    except (Gagal, OSError, ValueError, KeyError) as e:
+        print("GAGAL: %s" % e, file=sys.stderr)
+        return 1
+    print("OK %s (%d byte): %d tensor disalin, %d dibuang" % (argv[2], n, salin, buang))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

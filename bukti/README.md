@@ -1,0 +1,19 @@
+# Evidence
+
+Apache-2.0. Copyright 2026 Boy Barley, Bihaba — Team Pasai Aceh.
+
+Files that the specification cites as evidence.
+
+| Path | What it is |
+| :--- | :--- |
+| `mlx_ke_kisi_cek.py` | Quantises random matrices with MLX (`mx.quantize`, 2/3/4/5/6/8 bits × group 32/64/128 × bf16/f16/f32 weights), stores them in KISI files as QPACK with `../ref/kisi_ref.py`, and checks that the stored bytes equal MLX's arrays and that the KISI values (spec 4.2 section 5.6) equal `mx.dequantize` with float32 scales and biases |
+| `mlx_ke_kisi_hasil.txt` | Its output: 54/54 byte-identical and 54/54 equal values. MLX's own output in bf16/f16 is listed for information |
+
+Spec 4.2 cites these files in section 5.6 and Appendix A.3. The script needs MLX (Apple silicon) and numpy:
+
+```sh
+mkdir -p /tmp/mlx_out
+python3 -I bukti/mlx_ke_kisi_cek.py ref /tmp/mlx_out
+```
+
+Messages are in Indonesian (`SEMUA COCOK` = all match).

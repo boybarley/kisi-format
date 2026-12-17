@@ -1,0 +1,21 @@
+{
+ "nama": "mini_profil2_mlx4",
+ "T": 151,
+ "berkas_kisi": "mini_profil2_mlx4_profil_saja.kisi4 (logit sama untuk kedua berkas di contoh/models)",
+ "acuan": "alat/mesin_state.py (ref_qwen35.py float64, sudut RoPE float32); konfigurasi dari profil versi 2 berkas KISI, bukan dari config.json",
+ "toleransi": {
+  "penuh": 8e-05
+ },
+ "selisih_dua_teratas_ref64": {
+  "min": 0.001951969179216917,
+  "median": 2.5883124926565237
+ },
+ "teks": "KISI adalah format model terbuka untuk model bahasa rekuren. Satu berkas memuat bobot, tokenizer, templat chat, sidik SHA-256 dan uji diri, sehingga mesin dapat memeriksa dirinya sebelum melayani. The same file runs on Metal, on the C reference engine and in the conformance kit, and every engine must reproduce the gold logits within the stated tolerance. Bobot QPACK dibaca tanpa salinan.",
+ "sama_bit_dengan_mini_yarn_mlx4": true,
+ "sha256": {
+  "config.json": "51300367b505f0ab3675b961b152aba16a65cef8e27be24066d5d0df02309911",
+  "generation_config.json": "18bd384e1edf0d7faf36fe9752f9115d25851b5089887f2da66337f85e3bb07d",
+  "ids.i32": "2a4632d208ce1c0db6a7bc70387eb78b010d378849ee7d184753b24fca693397",
+  "logit_ref64_sudut32.f64": "2f6b133d9afb2ea6fe59f869246544b32222d2a09a60cba3073543dfc7b1e07f"
+ }
+}

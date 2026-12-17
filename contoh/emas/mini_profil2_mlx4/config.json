@@ -1,0 +1,65 @@
+{
+  "architectures": [
+    "Qwen3_5ForConditionalGeneration"
+  ],
+  "dtype": "bfloat16",
+  "eos_token_id": 2,
+  "kisi_catatan": "model mini acak berbentuk produksi untuk profil versi 2 KISI 4.3 (paket 5): RoPE YaRN seperti mini_yarn_mlx4, mrope, dua EOS, sampling bawaan, MTP 1 lapis; bukan model terlatih",
+  "model_type": "qwen3_5",
+  "quantization": {
+    "bits": 4,
+    "group_size": 64,
+    "mode": "affine"
+  },
+  "quantization_config": {
+    "bits": 4,
+    "group_size": 64,
+    "mode": "affine"
+  },
+  "text_config": {
+    "attention_bias": false,
+    "bos_token_id": null,
+    "dtype": "bfloat16",
+    "eos_token_id": 2,
+    "full_attention_interval": 2,
+    "head_dim": 256,
+    "hidden_act": "silu",
+    "hidden_size": 1024,
+    "intermediate_size": 3584,
+    "layer_types": [
+      "linear_attention",
+      "full_attention"
+    ],
+    "linear_conv_kernel_dim": 4,
+    "linear_key_head_dim": 128,
+    "linear_num_key_heads": 16,
+    "linear_num_value_heads": 16,
+    "linear_value_head_dim": 128,
+    "max_position_embeddings": 1048576,
+    "model_type": "qwen3_5_text",
+    "mtp_num_hidden_layers": 1,
+    "mtp_use_dedicated_embeddings": false,
+    "num_attention_heads": 8,
+    "num_hidden_layers": 2,
+    "num_key_value_heads": 2,
+    "pad_token_id": 0,
+    "rms_norm_eps": 1e-06,
+    "rope_parameters": {
+      "factor": 4.0,
+      "mrope_interleaved": true,
+      "mrope_section": [
+        11,
+        11,
+        10
+      ],
+      "original_max_position_embeddings": 262144,
+      "partial_rotary_factor": 0.25,
+      "rope_theta": 10000000.0,
+      "rope_type": "yarn",
+      "type": "yarn"
+    },
+    "tie_word_embeddings": false,
+    "vocab_size": 4096
+  },
+  "tie_word_embeddings": false
+}

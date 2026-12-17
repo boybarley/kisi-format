@@ -1,0 +1,57 @@
+# Changelog
+
+Dates are 2026. Full change lists are in each text's change appendix.
+
+## KISI 4.3.2 — final, 18 Dec
+
+- Revision 2 of 4.3.0, for publication: wording only. Working names of internal test packages and notes are
+  replaced by the folder `contoh/` of this repository; the second reader is named only as an implementation, in
+  the status line and in section 9. Long lines are wrapped at 120 columns.
+- No rule, rule ID, file layout, kit vector or reader behaviour changes: a 4.3.0 reader is a 4.3.2 reader.
+- KSESI-003: status "draft, published for comment"; wording only.
+
+## Repository — first public release, 18 Dec 2026
+
+- Published as `kisi-format` with spec 4.3.2. The texts of 4.3.0 and 4.3.1 are not published separately; their
+  changes are listed in Appendix D of 4.3.2.
+- New `contoh/`: two example models with random weights, float64 reference logits and the embedded-state test
+  S03 (`cek_logit.py`, `cek_state.py`), and `contoh/alat/`, the numpy engine that recomputes that data bit for
+  bit (`hitung_ulang.py`).
+- New `bukti/`: the MLX quantisation check that spec 4.2 section 5.6 cites (`mlx_ke_kisi_cek.py` and its output).
+- New `CITATION.cff` and `SHA256SUMS`.
+
+## KISI 4.3.1 — final, 17 Dec
+
+- Revision 1 of 4.3.0. Section 9: the S03 test needs a bit change that moves `cek[0]` by more than 0.05 · *R*, and
+  the test material carries the correct `cek`. Level 3 state results of bihaba-serve (Metal) on the example models
+  in `contoh/` added to the conformance note.
+- No rule, rule ID, file layout, kit vector or reader behaviour changes: a 4.3.0 reader is a 4.3.1 reader. Kit
+  version 4 and `ref/kisi_ref.py` are unchanged.
+
+## KISI 4.3.0 — final, 17 Dec
+
+- Format minor 3: architecture profile version 2 (RoPE type and scaling such as YaRN, linear and mrope; EOS list;
+  sampling defaults; MTP layer count), strict JSON in minor-3 provenance cards and self-tests (rules J01 … J03),
+  `value_root` (a model identity over its values, independent of shards and byte layout), embedded state
+  `state.<name>.*`, MTP and vision tensor names.
+- Text: `spek/KISI-FORMAT-4.3.md`, a delta over 4.2.0.
+- Reference reader: `ref/kisi_ref.py --spek 4.3`.
+- Conformance kit version 4: 97 vectors (19 valid, 78 invalid). Kit 3 runs unchanged under 4.3 with `--override`.
+- Final after bihaba-serve (C++) passed kit 4 on Linux and macOS: "KISI 4.3 Level 2, minors 0–3".
+- Converters: `--profil 2` writes minor-3 files with a version 2 profile.
+
+## KISI 4.2.0 — final
+
+- Format minor 2: per-tensor SHA-256 and one root hash, optional Ed25519 signature, embedded original files,
+  self-test, QPACK (MLX-compatible 2 … 8-bit quantisation), shards, `compat_minor` forward compatibility.
+- Conformance kit version 3: 135 vectors (15 valid, 120 invalid), 58 rules.
+
+## KSESI003 1.0 — draft
+
+- Session format for KISI models: token history, fixed-size recurrent state and attention key/value rows.
+  23 session vectors.
+
+## KISI 4.1.0
+
+- First English normative text, rule identifiers for every mechanical check, first conformance kit.
+  Replaced by 4.2.0; its text is not part of this repository.
