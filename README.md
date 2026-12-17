@@ -137,6 +137,8 @@ Apache-2.0, as below.
 
 See [`CITATION.cff`](CITATION.cff). Cite the version you implement, for example "KISI model file format 4.3.2".
 
+> Boy Barley (2026). *KISI model file format* (4.3.2). Zenodo. https://doi.org/10.5281/zenodo.25334537
+
 ## License
 
 - Specification text (`spek/`): Creative Commons Attribution 4.0 International (CC BY 4.0), see

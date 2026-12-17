@@ -22,7 +22,4 @@ keywords:
   - machine-learning
   - llm
   - conformance-testing
-# doi: add after the first Zenodo archive, for example
-# identifiers:
-#   - type: doi
-#     value: "10.5281/zenodo.XXXXXXX"
+doi: "10.5281/zenodo.25334537"   # Zenodo archive of release v4.3.2-r1 (specification 4.3.2)
