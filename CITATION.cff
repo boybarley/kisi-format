@@ -7,15 +7,14 @@ date-released: "2026-12-18"
 authors:
   - family-names: "Boy Barley"
     affiliation: "Bihaba — Team Pasai Aceh"
-license:
-  - CC-BY-4.0
-  - Apache-2.0
+license: "CC-BY-4.0"
 abstract: >-
   KISI is an open single-file format for neural network models: weights, tokenizer, chat template and model
   profile (RoPE, EOS, sampling, MTP), per-tensor SHA-256 digests, a root hash, an optional Ed25519 signature, a
   self-test and optional system-prompt state in one memory-mappable file. value_root identifies a model by its
   values. This release contains specification 4.3.2, a reference reader and writer, byte-reproducible conformance
-  kits, prototype converters and example models.
+  kits, prototype converters and example models. Licenses: the specification texts are CC BY 4.0; the reference
+  code, converters, test vectors and example models are Apache-2.0 (see LICENSE and NOTICE).
 keywords:
   - model-format
   - file-format
