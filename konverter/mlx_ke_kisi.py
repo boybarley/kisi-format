@@ -49,6 +49,7 @@ import hashlib
 import json
 import mmap
 import os
+import re
 import struct
 import sys
 
@@ -71,6 +72,104 @@ MOE = ("mlp.switch_mlp.gate_proj", "mlp.switch_mlp.up_proj", "mlp.switch_mlp.dow
        "mlp.shared_expert.gate_proj", "mlp.shared_expert.up_proj", "mlp.shared_expert.down_proj",
        "mlp.shared_expert_gate")
 _HF_KE_KISI = {hf.rsplit(".weight", 1)[0] if hf.endswith(".weight") else hf: k for k, hf in PETA_LAPIS}
+# Qwen4 (family 3 dengan ekstensi): modul tambahan per lapis dan di tingkat model. Nama MLX dipertahankan (lampiran
+# A.3): L<i>.<nama MLX tanpa .weight>, dan hyper_connection_mixer.* tanpa awalan model.
+QWEN4_LAPIS = ("attn_hyper_connection.", "mlp_hyper_connection.", "ple.", "self_attn.indexer.")
+QWEN4_MODEL = ("hyper_connection_mixer.",)
+
+
+QWEN4_SEED = 1234                    # 4.3.3: seed hash n-gram family 3 tetap (bawaan transformers), tidak ada di profil
+QWEN4_HC = ("hc_norm", "input_mix_weight_down", "input_mix_weight_up")
+QWEN4_PLE = ("conv1d", "key_proj", "value_proj", "norm_conv", "norm_key", "norm_query")
+QWEN4_IX = ("index_qk_proj", "q_layernorm", "k_layernorm")
+
+
+def qwen4(tc):
+    """True untuk model Qwen4 (model_type qwen4_moe* atau hyper-connection di config)."""
+    return str(tc.get("model_type", "")).startswith("qwen4") or bool(tc.get("hc_count"))
+
+
+def _prima(n):
+    if n < 2 or n % 2 == 0:
+        return n == 2
+    d = 3
+    while d * d <= n:
+        if n % d == 0:
+            return False
+        d += 2
+    return True
+
+
+def baris_ngram(e, jenis):
+    """{nama tabel: (baris, kolom)} untuk tabel n-gram family 3 (4.3.3 bagian 11.3): kepala j di lapis PLE ke-k punya
+    indeks global g = k*G + j dan baris = bilangan prima ke-(g+1) yang >= ngram_vocab_base (sama dengan transformers).
+    Baris pengisi make_ngram_vocab_size_divisible_by dan irisan split_ngram_parts tidak ikut."""
+    if e["ngram_size"] == 0:
+        return {}
+    G = (e["ngram_size"] - 1) * e["heads_per_ngram"]
+    if G == 0 or e["ple_dim"] % G:
+        raise Gagal("ple_embed_dim %d tidak habis dibagi %d kepala n-gram" % (e["ple_dim"], G))
+    bits = int.from_bytes(e["ple_layers"], "little")
+    hasil, p, k = {}, e["ngram_vocab_base"] - 1, 0
+    for l in range(len(jenis)):
+        if not bits >> l & 1:
+            continue
+        for j in range(G):
+            p += 1
+            while not _prima(p):
+                p += 1
+            hasil["L%d.ple.ple_embedding.ngram_embedding.%d" % (l, j)] = (p, e["ple_dim"] // G)
+        k += 1
+    return hasil
+
+
+def nama_wajib_qwen4(e, jenis):
+    """Nama tensor family 3 yang wajib ada menurut 4.3.3 bagian 11 (tanpa .scales/.biases)."""
+    wajib = []
+    if e["hc_count"] > 0:
+        wajib += ["hyper_connection_mixer.%s" % n for n in QWEN4_HC]
+    bits = int.from_bytes(e["ple_layers"], "little")
+    for l, j in enumerate(jenis):
+        if e["hc_count"] > 0:
+            wajib += ["L%d.%s_hyper_connection.%s" % (l, b, n) for b in ("attn", "mlp") for n in QWEN4_HC]
+        if e["ngram_size"] > 0 and bits >> l & 1:
+            wajib += ["L%d.ple.%s" % (l, n) for n in QWEN4_PLE]
+            wajib += ["L%d.ple.ple_embedding.ngram_embedding.%d" % (l, h)
+                      for h in range((e["ngram_size"] - 1) * e["heads_per_ngram"])]
+        if e["ix_heads"] > 0 and j == 6:
+            wajib += ["L%d.self_attn.indexer.%s" % (l, n) for n in QWEN4_IX]
+    return wajib
+
+
+def ekstensi_qwen4(tc, n_lapis):
+    """Isian ekstensi profil family 3 (spek 11) dari config Qwen4. Nilai yang tidak punya tempat di profil (seed hash
+    n-gram, split_ngram_parts, ...) tetap ada di config.json tertanam."""
+    def u(k, *alt):
+        for kk in (k,) + alt:
+            if tc.get(kk) is not None:
+                return int(tc[kk])
+        raise Gagal("config Qwen4 tanpa %s" % k)
+    bits = bytearray(32)
+    for i in tc.get("ple_layer_ids") or []:
+        li = int(i) - 1                       # ple_layer_ids dihitung dari 1 (sama dengan engine Bihaba)
+        if not 0 <= li < n_lapis:
+            raise Gagal("ple_layer_ids %s di luar 1..%d" % (i, n_lapis))
+        bits[li // 8] |= 1 << (li % 8)
+    # output_gate: aktivasi gerbang keluaran DeltaNet; tanpa output_gate_type, transformers memakai hidden_act
+    og = str(tc.get("output_gate_type") or tc.get("hidden_act") or "silu")
+    if og not in ("silu", "sigmoid"):
+        raise Gagal("output_gate_type %s belum didukung (silu atau sigmoid)" % og)
+    if u("ngram_size") > 0 and int(tc.get("seed", QWEN4_SEED)) != QWEN4_SEED:
+        raise Gagal("seed hash n-gram %s: family 3 (4.3.3) hanya memuat seed %d" % (tc.get("seed"), QWEN4_SEED))
+    if u("hc_count") == 1:
+        raise Gagal("hc_count 1 tidak sah untuk Qwen4 (transformers meminta > 1)")
+    return {"hc_count": u("hc_count"), "hc_lowrank": u("hc_lowrank"), "ple_dim": u("ple_embed_dim"),
+            "ple_conv_k": u("ple_conv_kernel_size"), "ngram_size": u("ngram_size"),
+            "heads_per_ngram": u("heads_per_ngram"), "ix_heads": u("indexer_n_heads"),
+            "ix_kv_heads": u("indexer_kv_heads"), "ix_head_dim": u("indexer_head_dim"),
+            "ix_budget": u("indexer_budget"), "ix_compress": u("indexer_compress_ratio"),
+            "ngram_vocab_base": u("ngram_vocab_size_base"), "output_gate": 1 if og == "sigmoid" else 0,
+            "ple_layers": bytes(bits)}
 
 
 class Sumber:
@@ -133,13 +232,15 @@ def nama_kisi(dasar):
         return "emb", -1
     if inti == "norm":
         return "norm_akhir", -1
+    if inti.startswith(QWEN4_MODEL):
+        return inti, -1
     if inti.startswith("layers."):
         bag = inti.split(".", 2)
         if len(bag) == 3 and bag[1].isdigit():
             l, akhir = int(bag[1]), bag[2]
             if akhir in _HF_KE_KISI:
                 return "L%d.%s" % (l, _HF_KE_KISI[akhir]), l
-            if akhir in MOE:
+            if akhir in MOE or akhir.startswith(QWEN4_LAPIS):
                 return "L%d.%s" % (l, akhir), l
     return None
 
@@ -270,6 +371,9 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
     else:
         cfg2 = tc
     p, jenis = profil_dari_config(cfg2)
+    q4 = qwen4(tc)
+    if q4 and not ne:
+        raise Gagal("Qwen4 tanpa num_experts belum didukung")
     rope = rope_dari_config(cfg2)
     padat = p["family"] == 2
     q = kuantisasi_cfg(cfg)
@@ -384,7 +488,32 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
             baris_peta.append((kw, nk))
 
     tambah("emb", -1, [V, D])
-    tambah("norm_akhir", -1, [D])
+    hc = q4 and int(tc.get("hc_count") or 0) > 0   # 4.3.3: hc_count > 0 -> tanpa n1, n2, norm_akhir
+    if q4:
+        e4 = ekstensi_qwen4(tc, len(jenis))
+        wajib = nama_wajib_qwen4(e4, jenis)
+        kurang = [n for n in wajib if n not in kisi_ke_dasar]
+        if kurang:
+            jenis_k = "tabel n-gram PLE" if any("ngram_embedding" in n for n in kurang) else "tensor Qwen4 wajib"
+            raise Gagal("%s tidak ada (%d): %s" % (jenis_k, len(kurang), ", ".join(kurang[:8])))
+        for nk, (baris, kolom) in baris_ngram(e4, jenis).items():
+            dasar = kisi_ke_dasar[nk]
+            bentuk = st[modul[dasar]["weight"]][1]
+            bits_t = bit_grup(q, dasar)[0] if "scales" in modul[dasar] else 0
+            kol = bentuk[-1] * 32 // bits_t if bits_t else bentuk[-1]
+            if len(bentuk) != 2 or bentuk[0] != baris or kol != kolom:
+                raise Gagal("tabel n-gram %s: bentuk %s, harap [%d, %d] (baris prima dari ngram_vocab_size_base)"
+                            % (nk, [bentuk[0], kol], baris, kolom))
+        wajib = set(wajib)
+        asing = sorted(n for n in kisi_ke_dasar if not n.endswith((".scales", ".biases")) and n not in wajib and
+                       (n.startswith(QWEN4_MODEL) or re.match(r"L\d+\.(%s)" % "|".join(map(re.escape, QWEN4_LAPIS)), n)))
+        if asing:
+            raise Gagal("tensor Qwen4 di luar profil (%d): %s" % (len(asing), ", ".join(asing[:8])))
+        lebih = sorted(n for n in kisi_ke_dasar if hc and (n == "norm_akhir" or re.match(r"L\d+\.n[12]$", n)))
+        if lebih:
+            raise Gagal("hc_count > 0 tetapi checkpoint punya %s" % ", ".join(lebih[:8]))
+    if not hc:                                       # hyper_connection_mixer menggantikan norm akhir
+        tambah("norm_akhir", -1, [D])
     if not p["tie"]:
         tambah("kepala", -1, [V, D])
     tensors.append(("rope.inv_freq", "F32", [p["rot_dim"] // 2], inv_freq(p["rope_theta"], p["rot_dim"]), -1))
@@ -394,12 +523,21 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
                 continue
             if ne and kn in ("ffn_gate", "ffn_up", "ffn_down"):
                 continue
+            if hc and kn in ("n1", "n2"):            # hc_norm di hyper-connection menggantikan n1/n2
+                continue
             tambah("L%d.%s" % (l, kn), l)
         if ne:
             for akh in MOE:
                 if "shared" in akh and ("L%d.%s" % (l, akh)) not in kisi_ke_dasar:
                     continue
                 tambah("L%d.%s" % (l, akh), l)
+        if q4:
+            for nk in sorted(n for n in kisi_ke_dasar if n.startswith("L%d." % l) and
+                             n[len("L%d." % l):].startswith(QWEN4_LAPIS)):
+                tambah(nk, l)
+    if q4:
+        for nk in sorted(n for n in kisi_ke_dasar if n.startswith(QWEN4_MODEL)):
+            tambah(nk, -1)
     mtp = sorted(n for n in kisi_ke_dasar if n.startswith("mtp."))
     for nk in mtp:
         tambah(nk, -1)
@@ -447,6 +585,8 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
         e = dict.fromkeys(kisi_ref.PROFILE3_KEYS, 0)
         e.update(num_experts=ne, top_k=top, moe_ffn=mf, shared_ffn=sf, norm_topk=1 if tc.get("norm_topk_prob", True)
                  else 0, ple_layers=bytes(32))
+        if q4:
+            e.update(e4)
         if profil_versi == 2 and kisi_konversi.mrope_profil(rope, p):  # profil 2: blok dan ekstensi sama (R05)
             e["mrope0"], e["mrope1"], e["mrope2"] = kisi_konversi.mrope_profil(rope, p)
         b1 = kisi_ref._PROFILE.pack(*[p3[k] for k in kisi_ref.PROFILE_KEYS])

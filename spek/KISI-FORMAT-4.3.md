@@ -1,6 +1,11 @@
-# KISI Format Specification 4.3.2 (delta over 4.2.0)
+# KISI Format Specification 4.3.3 (delta over 4.2.0)
 
-Status of this revision: **final, 18 Dec 2026, approved by Boy.** Revision 2 of the final 4.3.0 text, for
+Status of this revision: **final 4.3.3, 18 Dec 2026, approved by Boy.** It freezes profile family 3 and fixes its
+field meanings and tensor names (section 11). It changes no reader rule, rule ID, file layout or kit vector: a
+4.3.2 reader is a 4.3.3 reader. It adds writer rules W03 and W04. The layout questions of its draft were closed
+before approval (section 11.4).
+
+Status of 4.3.2: **final, 18 Dec 2026, approved by Boy.** Revision 2 of the final 4.3.0 text, for
 publication: it changes wording only. Revision 1 (4.3.1, 17 Dec 2026) reworded the S03 test of section 9 after the
 Level 3 results with the example models in `contoh/`, and added those results to the conformance note. No rule, rule
 ID, file layout, kit vector or reader behaviour changes in either revision: a 4.3.0 reader is a 4.3.2 reader.
@@ -294,6 +299,8 @@ and the engine recomputes from `ids`; the file stays valid.
 | S02 | new: embedded state not bound to the file's `value_root` by the card (exact lowercase hex); rejects the state, not the file (section 6) |
 | W01 | new, writers: `mtp_layers` from the MTP layer indices actually written (section 3) |
 | W02 | new, writers: mrope_section dropped only without `visual.*`; with vision tensors the writer fails (section 3) |
+| W03 | new in 4.3.3, writers: family 3 with `ngram_size` > 0 only from a source whose n-gram seed is 1234 (section 11.2) |
+| W04 | new in 4.3.3, writers: family 3 tensor names and n-gram table shapes complete, no `n1`, `n2`, `norm_akhir` when `hc_count` > 0 (section 11.3) |
 
 ## 9. Conformance (amends section 14)
 
@@ -397,6 +404,100 @@ Not in 4.3 (decided order: MTP first, kernel layout last): kernel-ready layouts 
 ternary as a QPACK mode for `besar_hemat`, KSESI-004 with `value_root`, and the "router locked" Level 3 test for
 MoE.
 
+## 11. Profile family 3 frozen (amends section 11 and Appendix A.3)
+
+From 4.3.3, profile family 3 (`qwen_moe_hybrid`) is **frozen**. Its byte layout, its version 1 and version 2 forms
+and rules R02 … R05 stay as in 4.2 section 11 and section 3 of this text. This section fixes what the fields mean,
+which values are not in the profile, and the tensor names. It changes no reader rule and no kit vector: a 4.3.2
+reader is a 4.3.3 reader. The sentence "provisional: may change until the first public model uses it" in 4.2
+section 11 no longer applies.
+
+### 11.1 Field meanings and the Hugging Face source
+
+Keys are those of `text_config` in the source `config.json` (or the top level when there is none).
+
+| Profile field | Source | Meaning |
+|---|---|---|
+| `num_experts`, `top_k` | `num_experts`, `num_experts_per_tok` | as the header (R04) |
+| `moe_ffn`, `shared_ffn` | `moe_intermediate_size`, `shared_expert_intermediate_size` | `shared_ffn` 0: no shared expert |
+| `norm_topk` | `norm_topk_prob` (absent: 1) | 1: the top-k router weights are renormalised to sum 1 |
+| `hc_count`, `hc_lowrank` | `hc_count`, `hc_lowrank` | 0: no hyper-connections; otherwise `hc_count` ≥ 2 |
+| `ple_dim`, `ple_conv_k` | `ple_embed_dim`, `ple_conv_kernel_size` | |
+| `ngram_size`, `heads_per_ngram`, `ngram_vocab_base` | `ngram_size`, `heads_per_ngram`, `ngram_vocab_size_base` | 0: no n-gram embedding |
+| `ix_heads`, `ix_kv_heads`, `ix_head_dim`, `ix_budget`, `ix_compress` | `indexer_n_heads`, `indexer_kv_heads`, `indexer_head_dim`, `indexer_budget`, `indexer_compress_ratio` | `ix_heads` 0: no indexer |
+| `output_gate` | `output_gate_type`, or `hidden_act` when it is absent | activation of the gated RMSNorm on the DeltaNet output: 0 = SiLU, 1 = sigmoid. Any other activation cannot be written |
+| `ple_layers` | `ple_layer_ids` | bit *i* is set when *i* + 1 is in `ple_layer_ids` (the ids count layers from 1) |
+| `mrope0 … mrope2` | `rope_parameters.mrope_section` | as section 3 |
+
+The n-gram embedding treats `eos_id` (family 1 layout; for a version 2 profile `eos0`, which is the same value) as
+the segment separator. A source whose `eos_token_id` is a list gives its first element.
+
+### 11.2 Values that are not in the profile
+
+- **n-gram hash seed.** Every family 3 file with `ngram_size` > 0 computes with seed **1234**, the Hugging Face
+  default. A converter MUST refuse a source whose `seed` is present and not 1234 (writer rule W03). Profile bytes
+  252 … 255 stay zero (R02). A later minor may give them a meaning only in files that a 4.3 reader rejects, so the
+  `value_root` of every file a 4.3 reader accepts keeps covering everything the model computes (section 5).
+- `split_ngram_parts` and `make_ngram_vocab_size_divisible_by` describe how a Hugging Face checkpoint stores the
+  n-gram table (section 11.3). They do not change what the model computes and are not stored.
+- An embedded `config.json` (4.2 section 17) stays optional. Engines MUST NOT take a value that this section fixes
+  from it.
+
+### 11.3 Tensor names (normative for family 3; replaces 4.2 Appendix A.3)
+
+Names keep the MLX module paths, so a conversion from MLX is a byte copy (`bukti/mlx_ke_kisi_cek.py`). D is `dim`,
+H = `hc_count`, R = `hc_lowrank`, E = `num_experts`, G = (`ngram_size` − 1) · `heads_per_ngram`. A QPACK tensor has
+companions `.scales` and `.biases` (4.2 section 5.6); shapes below are logical shapes.
+
+Model level (layer −1): `emb`, `kepala` (absent when `tie` = 1), `rope.inv_freq`, as Appendix A.2. When H = 0:
+`norm_akhir [D]`. When H > 0, `norm_akhir` is absent and the model has
+`hyper_connection_mixer.hc_norm [H·D]`, `hyper_connection_mixer.input_mix_weight_down [R][H·D]` and
+`hyper_connection_mixer.input_mix_weight_up [H·D][R]`.
+
+Per layer *i*, every layer:
+
+- DeltaNet (kind 5) and attention (kind 6) tensors as Appendix A.2. When H > 0, `Li.n1` and `Li.n2` are absent.
+- Mixture of experts: `Li.mlp.gate [E][D]` (the router, BF16 or QPACK), `Li.mlp.switch_mlp.gate_proj [E][moe_ffn][D]`,
+  `Li.mlp.switch_mlp.up_proj [E][moe_ffn][D]`, `Li.mlp.switch_mlp.down_proj [E][D][moe_ffn]`; when `shared_ffn` > 0
+  also `Li.mlp.shared_expert.{gate,up}_proj [shared_ffn][D]`, `Li.mlp.shared_expert.down_proj [D][shared_ffn]` and
+  `Li.mlp.shared_expert_gate [1][D]`. `Li.ffn_*` are absent.
+- When H > 0, for *b* in `attn` and `mlp`: `Li.b_hyper_connection.hc_norm [H·D]`,
+  `Li.b_hyper_connection.input_mix_weight_down [R + H][H·D]` and `Li.b_hyper_connection.input_mix_weight_up [H·D][R]`.
+  Rows 0 … R − 1 of `input_mix_weight_down` are the down projection; rows R … R + H − 1 are the block injection
+  weights (`block_inject_weight` in Hugging Face checkpoints), row R + *k* for stream *k*. The model-level
+  `hyper_connection_mixer.input_mix_weight_down` has no injection rows.
+
+Layer *i* with bit *i* of `ple_layers` set (only when `ngram_size` > 0):
+`Li.ple.conv1d [H·D][ple_conv_k][1]`, `Li.ple.key_proj [H·D][ple_dim]`, `Li.ple.value_proj [D][ple_dim]`,
+`Li.ple.norm_conv [H·D]`, `Li.ple.norm_key [H·D]`, `Li.ple.norm_query [H·D]`, and
+`Li.ple.ple_embedding.ngram_embedding.j [V_j][ple_dim / G]` for *j* = 0 … G − 1. Head *j* of this layer has global
+index *g* = *k* · G + *j*, where *k* counts the set bits of `ple_layers` below *i*; V_j is the (*g* + 1)-th prime
+≥ `ngram_vocab_base`. A Hugging Face checkpoint stores the G heads of a layer as one table, in the order of
+*j*, padded to a multiple of `make_ngram_vocab_size_divisible_by` and cut into `split_ngram_parts` shards; a
+converter from it cuts that table at the head boundaries and drops the padding rows, which are never read.
+
+Attention layer *i* (kind 6) when `ix_heads` > 0: `Li.self_attn.indexer.index_qk_proj [(ix_heads + ix_kv_heads) ·
+ix_head_dim][D]`, `Li.self_attn.indexer.q_layernorm [ix_head_dim]`, `Li.self_attn.indexer.k_layernorm [ix_head_dim]`.
+
+MTP (`mtp.*`) and vision (`visual.*`) tensors follow Appendices A.4 and A.6.
+
+Writer rule W04: a family 3 file holds exactly the tensors of this section that its profile calls for, the
+n-gram tables with exactly the shapes above, plus
+`mtp.*`, `visual.*` and `state.*` tensors where those appendices allow them. A converter MUST refuse a source that
+lacks one of them, or that has `input_layernorm`, `post_attention_layernorm` or a final `norm` when H > 0.
+
+### 11.4 Layout questions closed on 18 Dec 2026
+
+The draft of this revision left two layout questions open. Both were answered from the file headers of the MLX
+4-bit checkpoint of Qwen4-35B-A3B (`hc_count` 4, `hc_lowrank` 256, `ngram_size` 3, `heads_per_ngram` 8,
+`ngram_vocab_size_base` 10000000, `ple_embed_dim` 2048, `ple_layer_ids` [2]):
+
+- O1, n-gram tables: layer 1 has 16 tables `ngram_embedding.0 … 15` of [10000019 … 10000339][128] rows and columns,
+  the first 16 primes ≥ 10000000 in order, as section 11.3 computes them. `split_ngram_parts` (128) and the padding
+  to a multiple of 512 do not appear.
+- O2, hyper-connections: per-layer `input_mix_weight_down` [260][8192] with the injection rows last, and the mixer
+  [256][8192] (section 11.3).
+
 ## Appendix A.7. Level 2 output for a version 2 profile (normative)
 
 A 4.3 reader adds these keys to the `profile` object of its Level 2 output, after the version 1 keys. Values are
@@ -446,3 +547,9 @@ A family 3 profile also outputs its extension keys, including `mrope0`, `mrope1`
 - Revision 4.3.2 (18 Dec 2026, approved by Boy): wording for publication only. Working names of internal test packages
   and notes are replaced by the folder `contoh/` of this repository; the second reader is named only as an
   implementation, in the status line and in section 9. No rule, kit vector or reader behaviour changes.
+- Revision 4.3.3 (18 Dec 2026, approved by Boy): profile family 3 is frozen (section 11). Field meanings and
+  the source mapping (11.1), the n-gram hash seed fixed at 1234 and the values not stored (11.2), and normative
+  tensor names that replace the informative 4.2 Appendix A.3 (11.3): no `n1`, `n2` or `norm_akhir` when `hc_count`
+  > 0, `ple_layer_ids` counted from 1, router BF16 or QPACK. New writer rules W03 (seed) and W04 (names, n-gram
+  table shapes). Layout questions closed from the Qwen4-35B-A3B headers (11.4). No reader rule, rule ID, file
+  layout or kit vector changes.

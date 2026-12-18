@@ -163,8 +163,8 @@ def profil_dari_config(cfg):
     c = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
     mt = c.get("model_type", "")
     padat = mt == "qwen3"
-    if not padat and not mt.startswith("qwen3_5"):
-        raise Gagal('model_type "%s" belum didukung (qwen3, qwen3_5*)' % mt)
+    if not padat and not mt.startswith(("qwen3_5", "qwen4_moe")):
+        raise Gagal('model_type "%s" belum didukung (qwen3, qwen3_5*, qwen4_moe*)' % mt)
     if c.get("hidden_act", "silu") != "silu":
         raise Gagal("hidden_act selain silu belum didukung")
     if padat and (c.get("attention_bias") or c.get("use_sliding_window")):
@@ -422,6 +422,9 @@ BERKAS_IKUT = ("config.json", "generation_config.json", "tokenizer.json", "token
 def konversi(folder, keluar, q8=False, kartu=None, qpack=None, grup=64, minor2=False, visi="bawa", profil=1):
     with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
         cfg = json.load(f)
+    tc = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
+    if str(tc.get("model_type", "")).startswith("qwen4"):  # family 3 (spek 4.3.3 bagian 11): hanya dari MLX
+        raise Gagal("Qwen4 (family 3) belum didukung dari safetensors HF; pakai mlx_ke_kisi.py")
     p, jenis = profil_dari_config(cfg)
     rope = rope_dari_config(cfg)
     if profil == 2:

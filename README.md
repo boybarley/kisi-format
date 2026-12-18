@@ -14,13 +14,13 @@ prototype converters and small example models with reference logits. It is separ
 
 | Document | Version | Status |
 | :--- | :--- | :--- |
-| [`spek/KISI-FORMAT-4.3.md`](spek/KISI-FORMAT-4.3.md) | 4.3.2 | **Final, 18 Dec 2026.** A delta over 4.2.0: read the two together. Wording revision of 4.3.0 (17 Dec) and 4.3.1 (17 Dec), which have the same rules |
+| [`spek/KISI-FORMAT-4.3.md`](spek/KISI-FORMAT-4.3.md) | 4.3.3 | **Final, 18 Dec 2026.** A delta over 4.2.0: read the two together. Freezes profile family 3 (section 11); 4.3.0 … 4.3.2 have the same reader rules |
 | [`spek/KISI-FORMAT-4.2.md`](spek/KISI-FORMAT-4.2.md) | 4.2.0 | **Final.** The base text that 4.3 amends |
 | [`spek/KSESI-003.md`](spek/KSESI-003.md) | KSESI003 1.0 | Draft: portable conversation sessions for KISI models |
 
 Container magic `KISI0004`, `format_minor` 0, 1, 2 and 3. A valid minor 0, 1 or 2 file is valid under 4.3 with the
-same contents and the same values. 4.3.1 and 4.3.2 change no rule, rule ID, file layout, kit vector or reader
-behaviour: a 4.3.0 reader is a 4.3.2 reader.
+same contents and the same values. 4.3.1, 4.3.2 and 4.3.3 change no reader rule, rule ID, file layout, kit vector or
+reader behaviour: a 4.3.0 reader is a 4.3.3 reader.
 
 ## Testing a new reader
 
@@ -101,13 +101,13 @@ new persona. These are single-machine figures from one implementation.
 | `ref/ed25519_ref.py` | Ed25519 (RFC 8032) used by the reference code for signatures |
 | `ref/ksesi_ref.py` | KSESI003 session reader and writer |
 | `kesesuaian/` | Conformance kits ("kesesuaian" is Indonesian for conformance); see [`kesesuaian/README.md`](kesesuaian/README.md) |
-| `kesesuaian/vektor43/` | Kit 4 (spec 4.3.0 … 4.3.2): 97 vectors with `MANIFEST.json` |
+| `kesesuaian/vektor43/` | Kit 4 (spec 4.3.0 … 4.3.3): 97 vectors with `MANIFEST.json` |
 | `kesesuaian/vektor/` | Kit 3 (spec 4.2.0): 135 vectors, 15 valid and 120 invalid |
 | `kesesuaian/vektor_sesi/` | 23 KSESI003 session vectors (rules E01 … E10) |
 | `kesesuaian/jalankan.py`, `jalankan_sesi.py` | Runners: test any reader command against the kits |
 | `kesesuaian/buat_vektor*.py`, `vektor42.py` | Builders: every vector rebuilds byte-identically on any machine |
 | `kesesuaian/adaptor/periksa_c.c` | Example adaptor that wraps a C validator for the runner |
-| `konverter/` | Prototype converters: Hugging Face safetensors → KISI (`kisi_konversi.py`), MLX checkpoints → KISI by byte copy (`mlx_ke_kisi.py`, `--profil 2` for 4.3), RoPE scaling helpers (`rope_kisi.py`) and the writer-rule tests W01/W02 (`uji_aturan_43.py`). Comments and messages are in Indonesian |
+| `konverter/` | Prototype converters: Hugging Face safetensors → KISI (`kisi_konversi.py`), MLX checkpoints → KISI by byte copy (`mlx_ke_kisi.py`, `--profil 2` for 4.3, Qwen4 as profile family 3), RoPE scaling helpers (`rope_kisi.py`) and the writer-rule tests W01/W02 (`uji_aturan_43.py`). Comments and messages are in Indonesian |
 | `contoh/` | Example models with random weights, float64 reference logits and state tests: `cek_logit.py`, `cek_state.py`; see [`contoh/README.md`](contoh/README.md) |
 | `contoh/alat/` | numpy reference engine that recomputes the reference data of `contoh/` bit for bit (`hitung_ulang.py`) |
 | `bukti/` | Evidence cited by spec 4.2 (section 5.6, Appendix A.3): MLX quantised weights are stored byte for byte and give the same f32 values (`mlx_ke_kisi_cek.py`, needs MLX; output in `mlx_ke_kisi_hasil.txt`); see [`bukti/README.md`](bukti/README.md) |

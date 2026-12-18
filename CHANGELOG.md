@@ -2,6 +2,16 @@
 
 Dates are 2026. Full change lists are in each text's change appendix.
 
+## KISI 4.3.3 — final, 18 Dec
+
+- Profile family 3 (`qwen_moe_hybrid`) is frozen: new section 11 fixes field meanings and the mapping from
+  Hugging Face configs, fixes the n-gram hash seed at 1234, and makes the tensor names normative (replacing the
+  informative 4.2 Appendix A.3). The two layout questions of its draft were closed from the checkpoint headers (11.4).
+- New writer rules W03 (seed) and W04 (names and n-gram table shapes). No reader rule, rule ID, file layout or kit
+  vector changes.
+- `konverter/mlx_ke_kisi.py`: Qwen4 MoE (`qwen4_moe*`) as family 3, from the bihaba-convert change, with W03, W04
+  (missing, extra and wrongly shaped family 3 tensors refused), `output_gate` 0 for SiLU, and `hc_count` 1 refused.
+
 ## KISI 4.3.2 — final, 18 Dec
 
 - Revision 2 of 4.3.0, for publication: wording only. Working names of internal test packages and notes are
