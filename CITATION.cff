@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use or implement the KISI format, please cite it as below."
 type: software
 title: "KISI model file format"
-version: "4.3.2"
-date-released: "2026-12-18"
+version: "4.3.3"
+date-released: "2026-12-19"
 authors:
   - family-names: "Boy Barley"
     affiliation: "Bihaba — Team Pasai Aceh"
@@ -12,7 +12,7 @@ abstract: >-
   KISI is an open single-file format for neural network models: weights, tokenizer, chat template and model
   profile (RoPE, EOS, sampling, MTP), per-tensor SHA-256 digests, a root hash, an optional Ed25519 signature, a
   self-test and optional system-prompt state in one memory-mappable file. value_root identifies a model by its
-  values. This release contains specification 4.3.2, a reference reader and writer, byte-reproducible conformance
+  values. This release contains specification 4.3.3, a reference reader and writer, byte-reproducible conformance
   kits, prototype converters and example models. Licenses: the specification texts are CC BY 4.0; the reference
   code, converters, test vectors and example models are Apache-2.0 (see LICENSE and NOTICE).
 keywords:
@@ -22,4 +22,4 @@ keywords:
   - machine-learning
   - llm
   - conformance-testing
-doi: "10.5281/zenodo.25334537"   # Zenodo archive of release v4.3.2-r1 (specification 4.3.2)
+doi: "10.5281/zenodo.25385822"   # Zenodo archive of release v4.3.3 (specification 4.3.3); 4.3.2: 10.5281/zenodo.25334537
