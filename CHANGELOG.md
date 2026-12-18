@@ -2,6 +2,14 @@
 
 Dates are 2026. Full change lists are in each text's change appendix.
 
+## KISI 4.3.4 — final, 19 Dec
+
+- Rule H06 relaxed for files read as minor 3: `heads` need not divide `dim` (new section 12). The head size is the
+  profile's `head_dim`; Qwen3.5-27B has `dim` 5120 and 24 heads of 256 and could not be written before. Minor 0 … 2
+  keep the 4.2 rule. Every 4.3.3 file stays valid with the same values; a 4.3.3 reader rejects the new files (H06).
+- `ref/kisi_ref.py` follows the new rule. Kit version 4 gains `v3_heads_not_dividing_dim` (valid) and `n3_H06_1`
+  (minor 2: H06): 99 vectors, the other 97 byte-identical. Kit 3 unchanged.
+
 ## KISI 4.3.3 — final, 18 Dec
 
 - Profile family 3 (`qwen_moe_hybrid`) is frozen: new section 11 fixes field meanings and the mapping from

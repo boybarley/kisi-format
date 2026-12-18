@@ -1,6 +1,11 @@
-# KISI Format Specification 4.3.3 (delta over 4.2.0)
+# KISI Format Specification 4.3.4 (delta over 4.2.0)
 
-Status of this revision: **final 4.3.3, 18 Dec 2026, approved by Boy.** It freezes profile family 3 and fixes its
+Status of this revision: **final 4.3.4, 19 Dec 2026, approved by Boy.** It relaxes one reader rule: in a file read
+as minor 3, `heads` need not divide `dim` (section 12), so models whose attention width differs from `dim`, such as
+Qwen3.5-27B, can be written. Every file valid under 4.3.3 stays valid with the same values. A 4.3.3 reader rejects
+the newly allowed files with H06; a 4.3.4 reader accepts them. Kit version 4 gains two vectors.
+
+Status of 4.3.3: **final, 18 Dec 2026, approved by Boy.** It freezes profile family 3 and fixes its
 field meanings and tensor names (section 11). It changes no reader rule, rule ID, file layout or kit vector: a
 4.3.2 reader is a 4.3.3 reader. It adds writer rules W03 and W04. The layout questions of its draft were closed
 before approval (section 11.4).
@@ -287,6 +292,7 @@ and the engine recomputes from `ids`; the file stays valid.
 | ID | 4.3 change |
 | :--- | :--- |
 | H04 | a 4.3 reader: `format_minor` ≤ 3, or 2 ≤ `compat_minor` ≤ 3 |
+| H06 | 4.3.4: in a file read as minor 3, `heads` ≥ 1 without the 4.2 condition that it divides `dim`; minor 0 … 2 unchanged (section 12) |
 | H07 | minor 3 read natively: `flags`, `pad` and bytes 492 … 16383 are 0, `compat_minor` is 0 or 2 |
 | H10 | minor 3: slots 11 … 15 are 0 (unchanged count of 11 slots) |
 | T04 | minor 3: dtype codes 0 … 8 (as minor 2) |
@@ -304,7 +310,7 @@ and the engine recomputes from `ids`; the file stays valid.
 
 ## 9. Conformance (amends section 14)
 
-- Kit version 4: `kesesuaian/vektor43/`, 97 vectors (19 valid, 78 invalid), built by `buat_vektor43.py`
+- Kit version 4: `kesesuaian/vektor43/`, 99 vectors (20 valid, 79 invalid), built by `buat_vektor43.py`
   byte-identically on every machine. Twelve of them (2 valid, 10 invalid) test the MTP layer indices of R05.5.
   Level 2 compares the whole output, including the version 2 profile keys of Appendix A.7, `value_root` and
   `states`.
@@ -317,6 +323,9 @@ and the engine recomputes from `ids`; the file stays valid.
   integer in the card, point 14) and `v3_state_minor2` (a minor 2 file with state: `states` ok, point 15).
 - The third rebuild (v4) adds `v3_state_delta_f16` (a `delta` part in F16: `states` S01, file valid, point 18) and
   leaves the other 96 byte-identical.
+- The rebuild of 19 Dec 2026 (4.3.4) adds `v3_heads_not_dividing_dim` (minor 3, `dim` 64 with 3 heads: valid) and
+  `n3_H06_1` (the same at minor 2: H06) and leaves the other 97 byte-identical. Kit 3 is unchanged: its vector with
+  `heads` not dividing `dim` is a minor 0 file and stays invalid.
 - S03 is tested at Level 3 with the example models in `contoh/`, not in `MANIFEST.json`: a persona whose `cek[0]` has
   one bit changed that moves it by more than 0.05 · *R* (the state is not used, and the answer equals a prefill from
   `ids`), and a persona of another precision that passes class 3. A change smaller than 0.05 · *R*, such as a low
@@ -498,6 +507,18 @@ The draft of this revision left two layout questions open. Both were answered fr
 - O2, hyper-connections: per-layer `input_mix_weight_down` [260][8192] with the injection rows last, and the mixer
   [256][8192] (section 11.3).
 
+## 12. `heads` and `dim` (amends section 4, rule H06)
+
+4.2 section 4 requires the header field `heads` to divide `dim`. That holds for models whose attention width
+(`heads` · `head_dim`) equals `dim`, but not in general: Qwen3.5-27B has `dim` 5120 and 24 attention heads of
+`head_dim` 256. The head size never comes from `dim` / `heads`; it is the profile field `head_dim`, and the tensor
+shapes follow from it.
+
+From 4.3.4, in a file read as minor 3 (natively, or as `compat_minor` 3 of a newer file), H06 requires only
+`heads` ≥ 1 for this field; the other H06 ranges are unchanged. Files read as minor 0, 1 or 2 keep the 4.2 rule. A
+writer that writes such a model writes minor 3. A 4.3.0 … 4.3.3 reader rejects these files with H06, a safe refusal:
+no reader reads them with wrong values.
+
 ## Appendix A.7. Level 2 output for a version 2 profile (normative)
 
 A 4.3 reader adds these keys to the `profile` object of its Level 2 output, after the version 1 keys. Values are
@@ -553,3 +574,6 @@ A family 3 profile also outputs its extension keys, including `mrope0`, `mrope1`
   > 0, `ple_layer_ids` counted from 1, router BF16 or QPACK. New writer rules W03 (seed) and W04 (names, n-gram
   table shapes). Layout questions closed from the Qwen4-35B-A3B headers (11.4). No reader rule, rule ID, file
   layout or kit vector changes.
+- Revision 4.3.4 (19 Dec 2026, approved by Boy): H06 for minor 3 no longer requires `heads` to divide `dim`
+  (section 12), found when converting Qwen3.5-27B. Kit version 4 rebuilt: 99 vectors, the other 97 byte-identical.
+  No other rule, rule ID or file layout changes; every 4.3.3 file stays valid with the same values.

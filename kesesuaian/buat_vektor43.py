@@ -221,6 +221,8 @@ def signed3_big():
 
 VALID = [
     ("v3_plain", plain3, "minor 3 without a profile: digests, QPACK"),
+    ("v3_heads_not_dividing_dim", lambda: plain3(heads=3, provenance=card("conformance-v3-heads")),
+     "minor 3 with dim 64 and 3 heads: in a minor 3 file heads need not divide dim (4.3.4, rule H06)"),
     ("v3_signed", signed3, "minor 3, signed, embedded files, self-test; card with non-ASCII text, escapes, nested "
                            "objects, booleans and fractions (all allowed by strict JSON); no profile, so its "
                            "value_root does not include config.json (A2)"),
@@ -322,6 +324,7 @@ def negatives():
     no_mtp_t = plain3()["tensors"]
     return [
         # header (4.3)
+        ("H06", plain3(minor=2, heads=3), None, "minor 2 file whose heads do not divide dim (4.2 rule, kept for minor 0 … 2)"),
         ("H07", P, u32(488, 3), "compat_minor 3 in a minor 3 file (must be below the minor)"),
         ("H07", P, u32(488, 1), "compat_minor 1 in a minor 3 file"),
         ("H07", P, u32(380, 1), "hash flags not zero in a minor 3 file"),

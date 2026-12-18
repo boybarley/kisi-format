@@ -4352,6 +4352,145 @@
   },
   {
    "bytes": 77440,
+   "desc": "minor 3 with dim 64 and 3 heads: in a minor 3 file heads need not divide dim (4.3.4, rule H06)",
+   "expect": {
+    "dim": 64,
+    "files": {},
+    "format": "KISI0004",
+    "hash_alg": 1,
+    "heads": 3,
+    "layers": [
+     "delta"
+    ],
+    "meta_hash64": "31cc58e185939540",
+    "minor": 3,
+    "modal_mask": 1,
+    "modality": {
+     "ai_frames_per_token": 4,
+     "ai_hop": 160,
+     "ai_in_dim": 320,
+     "ai_n_mel": 80,
+     "ai_sample_rate": 16000,
+     "ai_win": 400,
+     "ao_codebook": 0,
+     "ao_frame_rate": 0,
+     "ao_kind": 0,
+     "ao_n_codebook": 0,
+     "ao_n_mel": 0,
+     "ao_sample_rate": 24000,
+     "vis_channels": 1,
+     "vis_grid_max": 16,
+     "vis_in_dim": 66,
+     "vis_patch": 8
+    },
+    "n_layers": 1,
+    "num_experts": 0,
+    "profile": null,
+    "provenance": {
+     "license": "Apache-2.0",
+     "name": "conformance-v3-heads",
+     "pad": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "root": "80b1ccf325e11275a43503bbed48ec4ca6c561bf564a20e99129bc13f19ce27e",
+    "selftest": null,
+    "shards": [],
+    "signed": false,
+    "special_tokens": [],
+    "tensors": [
+     {
+      "dtype": "QPACK",
+      "layer": 0,
+      "name": "L0.ffn_up",
+      "quant": {
+       "biases": "L0.ffn_up.biases",
+       "bits": 4,
+       "group": 64,
+       "mode": "affine",
+       "scales": "L0.ffn_up.scales"
+      },
+      "raw_fnv1a64": "8c795a631d0f3925",
+      "sha256": "eb1efba8a9ed08b15bb8c62b73f44a8d34bd3953d346677800ab89e54660c95e",
+      "shape": [
+       96,
+       64
+      ],
+      "shard": 0,
+      "value_fnv1a64": "2eebb4d7497d9305"
+     },
+     {
+      "dtype": "BF16",
+      "layer": 0,
+      "name": "L0.ffn_up.biases",
+      "raw_fnv1a64": "85bd005a46d2e070",
+      "sha256": "a4ed83fe494482dc36634c5d1d3eeb9a36bbe47e0b83458ac7509156654560e5",
+      "shape": [
+       96,
+       1
+      ],
+      "shard": 0,
+      "value_fnv1a64": "62b613c15b6d81b8"
+     },
+     {
+      "dtype": "BF16",
+      "layer": 0,
+      "name": "L0.ffn_up.scales",
+      "raw_fnv1a64": "b64eb2b190e0da7f",
+      "sha256": "7ca0c4a85115a39c351851fab93bce5883c43bec56dcdbe422aa7b726bcaefbc",
+      "shape": [
+       96,
+       1
+      ],
+      "shard": 0,
+      "value_fnv1a64": "35a6bffc85c42f5f"
+     },
+     {
+      "dtype": "BF16",
+      "layer": -1,
+      "name": "emb",
+      "raw_fnv1a64": "4cdd54bb9e2566c8",
+      "sha256": "644d835a997bf717cd9351bfac835004b0d69757ecaf75789fd77de1436da0d9",
+      "shape": [
+       320,
+       64
+      ],
+      "shard": 0,
+      "value_fnv1a64": "59adb51978d73630"
+     },
+     {
+      "dtype": "F32",
+      "layer": -1,
+      "name": "norm_akhir",
+      "raw_fnv1a64": "eafc787127b76d25",
+      "sha256": "2f20cd03c9cd392a406c56232b0ff93a15f6d6d7da79086bfa14f55d4a4031b0",
+      "shape": [
+       64
+      ],
+      "shard": 0,
+      "value_fnv1a64": "eafc787127b76d25"
+     }
+    ],
+    "tokenizer": {
+     "byte_fallback": false,
+     "entries_fnv1a64": "23439e40e74e215d",
+     "kind": "bpe",
+     "n_entries": 258,
+     "n_merges": 2,
+     "teacher": "conformance",
+     "teacher_hash64": "0000000000000000"
+    },
+    "value_root": "f4a657e4266f19a30b0ac0d692fdc15e849e2a8f1b9b4a6d62cf8a6c77faeec1",
+    "vocab": 320
+   },
+   "file": "v3_heads_not_dividing_dim.kisi4",
+   "fnv1a64_file": "ba9e8d64ae2c1566",
+   "format_minor": 3,
+   "id": "v3_heads_not_dividing_dim",
+   "minor": 3,
+   "rule": null,
+   "valid": true
+  },
+  {
+   "bytes": 77440,
    "desc": "a minor 2 file whose card holds null: still valid for a 4.3 reader (strict JSON is for minor 3 only)",
    "expect": {
     "dim": 64,
@@ -8235,6 +8374,17 @@
    "id": "n3_H04_2",
    "minor": 3,
    "rule": "H04",
+   "valid": false
+  },
+  {
+   "bytes": 77440,
+   "desc": "minor 2 file whose heads do not divide dim (4.2 rule, kept for minor 0 … 2)",
+   "file": "n3_H06_1.kisi4",
+   "fnv1a64_file": "cb3996a0954ba5d5",
+   "format_minor": 2,
+   "id": "n3_H06_1",
+   "minor": 3,
+   "rule": "H06",
    "valid": false
   },
   {

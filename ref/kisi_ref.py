@@ -337,7 +337,10 @@ class Kisi:
         _need(self.file_size == self.size, "H05", "file_size %d, actual %d" % (self.file_size, self.size))
         _need(1 <= self.n_layers <= MAX["layers"], "H06", "n_layers out of range")
         _need(32 <= self.dim <= MAX["dim"] and self.dim % 32 == 0, "H06", "dim invalid")
-        _need(self.heads >= 1 and self.dim % self.heads == 0, "H06", "heads does not divide dim")
+        # 4.3.4: in a file read as minor 3, heads need not divide dim (head_dim is in the profile; Qwen3.5-27B has
+        # dim 5120, 24 heads of 256); minor 0 … 2 keep the 4.2 rule
+        _need(self.heads >= 1 and (self.dim % self.heads == 0 or (self.reader_minor >= 3 and self.minor >= 3)), "H06",
+              "heads does not divide dim")
         _need(self.num_experts <= MAX["experts"] and self.top_k <= self.num_experts, "H06", "experts/top_k invalid")
         _need(1 <= self.vocab <= MAX["vocab"], "H06", "vocab out of range")
         _need(self.n_tensors <= MAX["tensors"], "H06", "n_tensors too large")

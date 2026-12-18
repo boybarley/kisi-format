@@ -14,13 +14,14 @@ prototype converters and small example models with reference logits. It is separ
 
 | Document | Version | Status |
 | :--- | :--- | :--- |
-| [`spek/KISI-FORMAT-4.3.md`](spek/KISI-FORMAT-4.3.md) | 4.3.3 | **Final, 18 Dec 2026.** A delta over 4.2.0: read the two together. Freezes profile family 3 (section 11); 4.3.0 … 4.3.2 have the same reader rules |
+| [`spek/KISI-FORMAT-4.3.md`](spek/KISI-FORMAT-4.3.md) | 4.3.4 | **Final, 19 Dec 2026.** A delta over 4.2.0: read the two together. Freezes profile family 3 (section 11, 4.3.3); in minor 3, `heads` need not divide `dim` (section 12, 4.3.4) |
 | [`spek/KISI-FORMAT-4.2.md`](spek/KISI-FORMAT-4.2.md) | 4.2.0 | **Final.** The base text that 4.3 amends |
 | [`spek/KSESI-003.md`](spek/KSESI-003.md) | KSESI003 1.0 | Draft: portable conversation sessions for KISI models |
 
 Container magic `KISI0004`, `format_minor` 0, 1, 2 and 3. A valid minor 0, 1 or 2 file is valid under 4.3 with the
 same contents and the same values. 4.3.1, 4.3.2 and 4.3.3 change no reader rule, rule ID, file layout, kit vector or
-reader behaviour: a 4.3.0 reader is a 4.3.3 reader.
+reader behaviour. 4.3.4 relaxes one rule (H06 in minor 3, for models such as Qwen3.5-27B): every 4.3.3 file stays
+valid with the same values, and a 4.3.3 reader rejects the newly allowed files.
 
 ## Testing a new reader
 
@@ -31,7 +32,7 @@ of a kit and reports the result per `format_minor`. Everything below needs Pytho
 cd kesesuaian
 M="python3 -I ../ref/kisi_ref.py"     # the reference reader; put your own reader command here
 
-# Kit 4 (KISI 4.3): 97 vectors, 19 valid and 78 invalid
+# Kit 4 (KISI 4.3): 99 vectors, 20 valid and 79 invalid
 python3 -I jalankan.py vektor43 --reader "mine=$M check {} --spek 4.3" \
     --verify "mine=$M verify {} --spek 4.3" --dump "mine=$M dump {} --spek 4.3"
 
@@ -101,7 +102,7 @@ new persona. These are single-machine figures from one implementation.
 | `ref/ed25519_ref.py` | Ed25519 (RFC 8032) used by the reference code for signatures |
 | `ref/ksesi_ref.py` | KSESI003 session reader and writer |
 | `kesesuaian/` | Conformance kits ("kesesuaian" is Indonesian for conformance); see [`kesesuaian/README.md`](kesesuaian/README.md) |
-| `kesesuaian/vektor43/` | Kit 4 (spec 4.3.0 … 4.3.3): 97 vectors with `MANIFEST.json` |
+| `kesesuaian/vektor43/` | Kit 4 (spec 4.3.0 … 4.3.4): 99 vectors with `MANIFEST.json` |
 | `kesesuaian/vektor/` | Kit 3 (spec 4.2.0): 135 vectors, 15 valid and 120 invalid |
 | `kesesuaian/vektor_sesi/` | 23 KSESI003 session vectors (rules E01 … E10) |
 | `kesesuaian/jalankan.py`, `jalankan_sesi.py` | Runners: test any reader command against the kits |
@@ -135,7 +136,7 @@ Apache-2.0, as below.
 
 ## Citing
 
-See [`CITATION.cff`](CITATION.cff). Cite the version you implement, for example "KISI model file format 4.3.3".
+See [`CITATION.cff`](CITATION.cff). Cite the version you implement, for example "KISI model file format 4.3.4".
 
 > Boy Barley (2026). *KISI model file format* (4.3.3). Zenodo. https://doi.org/10.5281/zenodo.25385822
 >
