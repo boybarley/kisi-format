@@ -65,6 +65,8 @@ VERSI = "mlx_ke_kisi.py 0.3"
 VERSI_P2 = "mlx_ke_kisi.py 0.4 (profil 2, KISI 4.3.0)"
 AWALAN = ("language_model.model.", "model.language_model.", "model.")
 BERKAS_IKUT_MLX = tuple(BERKAS_IKUT) + ("special_tokens_map.json",)
+# 4.3.5: pengaturan praproses gambar ikut bila menara visi ikut, agar engine memakai visi dari berkas ini saja
+BERKAS_VISI = ("preprocessor_config.json", "video_preprocessor_config.json")
 ST_DT = ("BF16", "F16", "F32")
 DELTA = {"qkv", "z", "b", "a", "konv", "dt_bias", "A_log", "gn", "keluar"}
 ATTN = {"q", "k", "v", "o", "qn", "kn"}
@@ -611,8 +613,8 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
                              "names": "visual.* (nama sumber tanpa awalan model, lapis -1, byte sumber; "
                                       "terkuantisasi -> QPACK)",
                              "source_layout": "mlx",
-                             "note": "engine KISI saat ini teks saja; tensor visi disimpan untuk dipakai nanti tanpa "
-                                     "konversi ulang" if visi_nama else "dibuang (--visi buang)"}
+                             "note": "tensor visi dan preprocessor_config.json ikut; engine yang mendukung visi KISI "
+                                     "memakainya dari berkas ini" if visi_nama else "dibuang (--visi buang)"}
         if visi_rata:
             kartu_obj["visi"]["reshaped"] = visi_rata
     n_mtp = int(tc.get("mtp_num_hidden_layers") or 0)
@@ -635,7 +637,7 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
             raise Gagal("kartu harus objek JSON")
         kartu_obj.update(ext)
     berkas = []
-    for nm in BERKAS_IKUT_MLX:
+    for nm in BERKAS_IKUT_MLX + (BERKAS_VISI if visi_nama else ()):
         jalur = os.path.join(folder, nm)
         if os.path.isfile(jalur):
             with open(jalur, "rb") as f:

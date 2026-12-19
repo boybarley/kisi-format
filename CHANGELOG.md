@@ -2,6 +2,12 @@
 
 Dates are 2026. Full change lists are in each text's change appendix.
 
+## Converter, 19 Dec (no specification change)
+
+- `konverter/mlx_ke_kisi.py`: with the vision tower kept, `preprocessor_config.json` and
+  `video_preprocessor_config.json` are embedded too (section 17), so an engine can run image input from the file
+  alone. The provenance card note says so.
+
 ## KISI 4.3.4 — final, 19 Dec
 
 - Rule H06 relaxed for files read as minor 3: `heads` need not divide `dim` (new section 12). The head size is the
