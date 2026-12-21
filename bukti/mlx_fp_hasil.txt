@@ -1,0 +1,29 @@
+mlx 0.33.0
+nvfp4 bfloat16 B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 16) mlx.core.uint8
+nvfp4 float16  B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 16) mlx.core.uint8
+nvfp4 float32  B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 16) mlx.core.uint8
+mxfp4 bfloat16 B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+mxfp4 float16  B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+mxfp4 float32  B: SAMA (dtype=float32)  wq (48, 32) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+mxfp8 bfloat16 B: SAMA (dtype=float32)  wq (48, 64) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+mxfp8 float16  B: SAMA (dtype=float32)  wq (48, 64) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+mxfp8 float32  B: SAMA (dtype=float32)  wq (48, 64) mlx.core.uint32 scales (48, 8) mlx.core.uint8
+C nvfp4+global bfloat16 g=np.float32(240.26816) (dtype=float32): beda per kandidat {'A fl32(fl32(k*s) / g)': 11382, 'B fl32(k * fl32(s / g))': 11382, 'C fl32(fl32(k*s) * g)': 11382, 'D fl32(k * fl32(s * g))': 11382}
+C nvfp4+global float16  g=np.float32(209.92313) (dtype=float32): beda per kandidat {'A fl32(fl32(k*s) / g)': 11450, 'B fl32(k * fl32(s / g))': 11450, 'C fl32(fl32(k*s) * g)': 11450, 'D fl32(k * fl32(s * g))': 11450}
+C nvfp4+global float32  g=np.float32(237.43555) (dtype=float32): beda per kandidat {'A fl32(fl32(k*s) / g)': 11504, 'B fl32(k * fl32(s / g))': 11504, 'C fl32(fl32(k*s) * g)': 11504, 'D fl32(k * fl32(s * g))': 11504}
+D language_model.model.layers.0.mlp.switch_mlp.gate_proj: weight (128, 1152, 288) mlx.core.uint32, scales (128, 1152, 144) mlx.core.uint8, weight_scale_2 (128,) mlx.core.float32 contoh [4.5059674e-05 5.7984187e-05 7.4156902e-05 6.1190956e-05]
+D expert 0 [1152x2304] definisi B vs mx.dequantize (dtype=float32): SAMA
+    mlx-vlm models/inkling/inkling.py:159: elif m in ("gate.global_scale", "global_scale"):
+    mlx-vlm models/inkling/inkling.py:160: out[p + "global_scale"] = v
+    mlx-vlm models/inkling/language.py:486: self.global_scale = mx.ones((1,))
+    mlx-vlm models/inkling/language.py:489: return super().__call__(x) * self.global_scale
+    mlx-vlm models/inkling/language.py:574: // logits, times route_scale * global_scale (folded into ws). Computed
+    mlx-vlm models/inkling/language.py:736: self.global_scale = mx.ones((1,))
+    mlx-vlm models/inkling/language.py:754: ) * self.global_scale.astype(mx.float32)
+  mlx-vlm models/inkling2/inkling2.py:91: "weight_scale_2",
+  mlx-vlm models/inkling2/inkling2.py:215: values["weight_scale_2"] = (
+  mlx-vlm models/inkling2/inkling2.py:222: if len(projections) == 2 and suffix != "weight_scale_2"
+  mlx-vlm models/inkling2/grouped_experts.py:12: _global_scale,
+  mlx-vlm models/inkling2/grouped_experts.py:134: factor = _global_scale(linear) if scaled else linear.scales
+  mlx-vlm models/inkling2/language.py:908: scalar_scales = {"weight_scale_2", "weight_global_scale"}
+SEMUA COCOK
