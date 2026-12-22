@@ -1,9 +1,10 @@
 # KISI Format Specification 4.4.0 (delta over 4.3.4) — DRAFT
 
-Status: **draft 1, 22 Dec 2026, not approved.** Scope approved by Boy on 22 Dec 2026: the three floating-point
-quantisation modes of MLX in QPACK, affine 1-bit, and profile family 4 for Inkling 2 (`inkling2_loop`). Open
-points for approval are listed in section 9. Nothing here is final until Boy approves the text and an independent
-second reader passes the kit (section 8).
+Status: **draft 2, 22 Dec 2026.** Scope approved by Boy on 22 Dec 2026: the three floating-point quantisation
+modes of MLX in QPACK, affine 1-bit, and profile family 4 for Inkling 2 (`inkling2_loop`). The points of section 9
+were decided on 22 Dec 2026 by Boy's delegation to the drafter's recommendation; point 4 (the drafter) was taken
+out after checking the reference code. The text becomes final when an independent second reader passes the kit
+(section 8).
 
 Container `KISI0004`, `format_minor` 0 … 4. Text license: CC BY 4.0. Reference code and test vectors: Apache-2.0.
 Copyright 2026 Boy Barley, Bihaba — Team Pasai Aceh.
@@ -161,22 +162,9 @@ Bytes 128 … 255, family 4 extension (u32 unless noted):
 | 252 | `pad3` | 0 |
 
 Bytes 256 … 367: the version 2 common block of 4.3 section 3 (as family 3). `rope_type` 0, `rope_factor` 1.0,
-`mrope_section` all 0. `mtp_layers` and `mtp_dedicated_emb` as section 3.4.
+`mrope_section` all 0. `mtp_layers` 0 and `mtp_dedicated_emb` 0 (section 3.4).
 
-Bytes 368 … 431, drafter extension (all 0 when `mtp_layers` is 0):
-
-| Offset | Field | Source (`mtp_config`) |
-| ---: | :--- | :--- |
-| 368 | `mtp_kind` | 1 = Inkling block drafter (`markov_head_type` `rnn_hidden`) |
-| 372 | `mtp_ffn` | `intermediate_size` |
-| 376 | `mtp_block` | `block_size` |
-| 380 | `mtp_markov_rank` | `markov_rank` |
-| 384 | `mtp_window` | `sliding_window_size` |
-| 388 | `mtp_local` | bit *i* set when *i* ∈ `local_layer_ids` (drafter layers) |
-| 392 | `mtp_n_targets` | length of `target_layer_ids`, ≤ 8 |
-| 396 | `mtp_targets` | 8 × u32: `target_layer_ids` (visit indices of the main model, 0 … visits; the value *visits* means the final hidden state), unused 0 |
-
-Bytes 432 … 511: 0.
+Bytes 368 … 511: 0. (Reserved: a later minor may define a drafter here, in files that a 4.4 reader rejects.)
 
 ### 3.3 Rules R06 (new) and R02 for family 4
 
@@ -190,9 +178,7 @@ R06 (all must hold):
 4. `d_rel ≥ 1`, `rel_extent ≥ 1`, `attn_res_block ≥ 1`, `attn_res_norm` 0 or 1, `1 ≤ vocab_unpadded ≤ vocab`,
    unused `flags` bits 0, `pad2`, `pad3` 0.
 5. The seven f32 fields are finite and > 0.
-6. With `mtp_layers` > 0: `mtp_kind` 1, `mtp_ffn ≥ 1`, `mtp_block ≥ 1`, `mtp_markov_rank ≥ 1`,
-   `1 ≤ mtp_n_targets ≤ 8`, each used target ≤ the number of visits, unused targets 0, no `mtp_local` bit at or
-   above `mtp_layers`. With `mtp_layers` 0 the drafter extension is all 0.
+6. `mtp_layers` 0 (section 3.4).
 
 Layer kind 7 exists only with family 4 (and family 4 only with kind 7).
 
@@ -213,9 +199,15 @@ Per layer *i*: the names under `language_model.model.layers.<i>.` with that pref
 `self_attn.k_sconv.weight_proj.weight` (and `v_`); local layers carry `input_layernorm` and a `[D]`
 `attention_input.query`; the looped layers carry `controllers.{attn,k,v,mlp}.{down,forget,gain}_weight`.
 
-Drafter (`mtp.*`, Appendix A.4 of 4.3): the drafter's names with `mtp.` in front: `mtp.layers.<j>.…` for
-*j* = 0 … `mtp_layers` − 1, `mtp.fuse_weight`, `mtp.markov_head.…`, `mtp.mask_embed`, `mtp.norm.weight` (R05.5 and
-W01 apply unchanged).
+Drafter: **not in 4.4.** The MLX checkpoint of Inkling 2 Mini carries a block drafter (`mtp_config`: 3 layers,
+`block_size` 8, a Markov head; tensors `layers.<j>.…` with `dflare_norm` and `*_proj_ctx`, `markov_head.…`,
+`mask_embed`, `fuse_weight`, `norm.weight`). No reference implementation computes it: the drafter of mlx-vlm
+0.8.5 (`speculative/drafters/inkling_mtp`) is a next-token MTP of another layout (`layers.<i>.embed_norm`,
+`hidden_norm`, `input_proj`, `transformer_block.…`, `block_size` = depth + 2) and does not load these tensors.
+A value whose computation no one can check is not written: family 4 files have `mtp_layers` 0 and no `mtp.*`
+tensors, and a converter drops the drafter tensors and records `profile_v2.mtp_layers` (the configured count) and
+`mtp_dropped` with the reason in the provenance card (4.3 rule W01). A later minor can add the drafter once a
+reference exists.
 
 Vision (`visual.*`, Appendix A.6 of 4.3): `vision_tower.` becomes `visual.`. The vision values that are not in the
 profile (`vision_config`) are carried in the embedded `config.json`; for family 4 an embedded `config.json` and
@@ -225,7 +217,7 @@ profile (`vision_config`) are carried in the embedded `config.json`; for family 
 Writer rule **W06**: a family 4 file holds exactly the tensors of this section for its profile, with the shapes of
 the source; a converter MUST refuse a source with `q_bias` or `o_bias` true, `n_shared_experts` > 0,
 `is_varloop` true, `swa_*` values that differ from the main attention values, or tensors this section does not
-name.
+name (the drafter tensors listed above are dropped, not refused).
 
 ## 4. Rule table (amends 4.3 section 8)
 
@@ -245,7 +237,7 @@ name.
 ## 5. Level 2 output
 
 A version 2 profile of family 4 is printed as Appendix A.7 of 4.3 with the family 4 fields added under `family4`
-in the order of section 3.2 (`local_layers` and `mtp_local` as lists of set bit indices). QPACK tensors gain
+in the order of section 3.2 (`local_layers` as the list of set bit indices). QPACK tensors gain
 `qmode` (name) and, for mode 2, `global_scale` (the tensor name or null).
 
 ## 6. Reference implementation
@@ -263,21 +255,20 @@ and family 4 from an MLX checkpoint.
 
 ## 8. Conformance (plan)
 
-- Kit version 5 (`kesesuaian/vektor44/`): valid files for each mode and bit width, family 4 with and without a
-  drafter, and invalid vectors for Q01, Q03, Q05, R02, R06, L01, H04 and H07. Kit 4 runs unchanged under 4.4.
+- Kit version 5 (`kesesuaian/vektor44/`): valid files for each mode and bit width, family 4 (with and without vision), and invalid vectors for Q01, Q03, Q05, R02, R06, L01, H04 and H07. Kit 4 runs unchanged under 4.4.
 - 4.4 becomes final when Boy approves the text and the bihaba-serve reader (C++) passes kit 5 at Level 2 with no
   open finding, as for 4.1 … 4.3. Level 3: the Inkling 2 engine reading the KISI file gives greedy output equal
   to its run from the MLX folder.
 
-## 9. Points for approval
+## 9. Points decided (22 Dec 2026, by Boy's delegation to the drafter's recommendation)
 
 1. Scope (approved 22 Dec 2026): `qmode` 2 … 4, affine `qbits` 1, family 4.
 2. Global scale only in the multiply convention (`weight_scale_2`), stored in the `biases` field; the divide
    convention and MLX's own `global_scale` stay out of 4.4 (section 2.4).
-3. Family 4 defined by reference to mlx-vlm 0.8.5's `inkling2` model for the computation, with every value that
+3. Family 4 defined by reference to mlx-vlm 0.8.5's (pinned) `inkling2` model for the computation, with every value that
    changes the result in the profile (section 3.1), as family 3 was defined by its Hugging Face source.
-4. The Inkling block drafter is carried under `mtp.*` with its own small extension (bytes 368 … 431), so a file
-   with the drafter is self-describing; its computation is that of `mlx_vlm/speculative/drafters/inkling_mtp`.
+4. Taken out (22 Dec 2026): the drafter in the checkpoint has no reference implementation (section 3.4). Decision
+   rule set before the check: in 4.4 only if mlx-vlm's drafter loads these tensors; it does not.
 5. Vision values stay in the embedded `config.json` (as for family 3 files with vision), now required for family 4
    files with `visual.*` (W06).
 6. FP8 block-128 (DeepSeek, Qwen-FP8), ternary and kernel layouts stay out of 4.4.
@@ -285,3 +276,5 @@ and family 4 from an MLX checkpoint.
 ## Appendix D. Changes from 4.3.4
 
 Draft 1 (22 Dec 2026): sections 1 … 9.
+Draft 2 (22 Dec 2026): points of section 9 decided; the drafter taken out of family 4 (sections 3.2 … 3.4, R06.6),
+profile bytes 368 … 511 reserved as 0.
