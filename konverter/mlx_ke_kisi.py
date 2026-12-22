@@ -488,13 +488,16 @@ def konversi_inkling(folder, keluar, cfg, selftest=None, kartu=None, shard_gb=No
             baris_peta.append((kw, nk))
     visi_nama = [t[0] for t in tensors if t[0].startswith("visual.")]
     berkas = []
-    for nm in BERKAS_IKUT_MLX + (BERKAS_VISI if visi_nama else ()):
+    for nm in BERKAS_IKUT_MLX + (BERKAS_VISI + ("processor_config.json",) if visi_nama else ()):
         jalur = os.path.join(folder, nm)
         if os.path.isfile(jalur):
             with open(jalur, "rb") as f:
                 berkas.append((nm, f.read()))
-    if visi_nama and not ({"config.json", "preprocessor_config.json"} <= {b[0] for b in berkas}):
-        raise Gagal("Inkling 2 dengan visual.*: config.json dan preprocessor_config.json wajib ikut (W06)")
+    ada = {b[0] for b in berkas}
+    if visi_nama and not ("config.json" in ada and ada & {"preprocessor_config.json", "processor_config.json"}):
+        raise Gagal("Inkling 2 dengan visual.*: config.json dan preprocessor_config.json atau processor_config.json "
+                    "wajib ikut (W06); berkas .json di folder: %s"
+                    % ", ".join(sorted(x for x in os.listdir(folder) if x.endswith(".json"))))
     eos = cfg.get("eos_token_id", tc.get("eos_token_id"))
     eos = eos if isinstance(eos, list) else ([] if eos is None else [eos])
     gen = _gen_cfg(folder)

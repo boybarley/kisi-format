@@ -216,9 +216,9 @@ reference exists.
 Vision (`visual.*`, Appendix A.6 of 4.3): `vision_tower.` becomes `visual.` and the rest of the name is kept
 (including `.weight` / `.bias`; companions of a quantised matrix are `visual.<…>.weight.scales` and `.biases`, as for
 family 3). The vision values that are not in the
-profile (`vision_config`) are carried in the embedded `config.json`; for family 4 an embedded `config.json` and
-`preprocessor_config.json` are REQUIRED when the file carries `visual.*` tensors (rule W06), and engines read only
-`vision_config` from it.
+profile (`vision_config`) are carried in the embedded `config.json`; for family 4 an embedded `config.json` and the
+source's image settings (`preprocessor_config.json`, or `processor_config.json` when that is what the source has) are
+REQUIRED when the file carries `visual.*` tensors (rule W06), and engines read only `vision_config` from `config.json`.
 
 Writer rule **W06**: a family 4 file holds exactly the tensors of this section for its profile, with the shapes of
 the source; a converter MUST refuse a source with `q_bias` or `o_bias` true, `n_shared_experts` > 0,
@@ -257,7 +257,7 @@ and 2.4.
 
 `ref/kisi_ref.py --spek 4.4` reads minors 0 … 4. `konverter/mlx_ke_kisi.py` 0.5 writes family 4 from an MLX
 checkpoint of Inkling 2 (`model_type` `inkling2_loop`, chosen from `config.json`): QPACK modes 1 and 2 as stored,
-`weight_scale_2` as global scales, vision with `config.json` and `preprocessor_config.json`, the drafter dropped and
+`weight_scale_2` as global scales, vision with `config.json` and the image settings file, the drafter dropped and
 recorded (`profile_v2.mtp_layers`, `mtp_dropped`), W06 refusals, `--peta` with the source name of every tensor.
 
 ## 7. Evidence
