@@ -9,6 +9,10 @@ and, in minor 3 files, strict JSON for the provenance card and the self-test (ru
 steps of 4.3 section 4); minor 0-2 files keep the 4.2 rules. Its Level 2 dump adds value_root and, for files with
 embedded state, "states" (S01/S02, 4.3 section 6). The default stays exactly 4.2.
 
+With --spek 4.4 (reader_minor=4) it reads the 4.4 DRAFT (KISI-FORMAT-4.4.md, draft 2, not final), minor 4: QPACK
+modes nvfp4 / mxfp4 / mxfp8 and affine 1-bit (rules Q01, Q03, Q05), layer kind 7 and profile family 4
+(inkling2_loop; rules R02, R06, L05, H07).
+
 Python standard library only (numpy is used when present, only to speed up dequantisation).
 The file is treated as UNTRUSTED: every rule of spec section 13 is checked before any byte is used.
 
@@ -18,7 +22,7 @@ CLI:
     kisi_ref.py dump   FILE            JSON for the conformance suite (header, sections, tensors with digests)
     kisi_ref.py tensor FILE NAME [ROW] dequantised values as JSON (Q4 matrices by base name, without .qs/.sc)
     kisi_ref.py value-root FILE        value_root (4.3): SHA-256 over the logical tensor values and profile
-    add --spek 4.3 after the command to read as a 4.3 reader (minor 3)
+    add --spek 4.3 (or 4.4, draft) after the command to read as a 4.3 (4.4) reader
 
 Module:
     from kisi_ref import Kisi, Rejected, write_kisi
@@ -47,28 +51,33 @@ MINOR_MAX = 2                     # highest format_minor this reader understands
 SPEC = "4.2.0"
 SPEC_43 = "4.3.0"                 # reader_minor 3: final 17 Dec 2026
 SPEC_DRAFT = SPEC_43              # old name, kept for callers written before 4.3 was final
-READER_MINORS = (2, 3)
+SPEC_44 = "4.4.0-draft2"          # reader_minor 4: draft, not final
+READER_MINORS = (2, 3, 4)
 ALIGN = 16384
 TENSOR_ALIGN = 64
 NAME_LEN = 96
 MAX = dict(layers=256, dim=16384, experts=1024, vocab=1 << 20, tensors=65536, meta=256 << 20)
 
 DTYPES = ["F32", "F16", "BF16", "Q8_0", "Q4_0_QS", "Q4_0_SC", "I32", "U8", "QPACK"]
-DTYPES_FOR_MINOR = {0: 8, 1: 8, 2: 9, 3: 9}     # number of dtype codes defined per minor
+DTYPES_FOR_MINOR = {0: 8, 1: 8, 2: 9, 3: 9, 4: 9}     # number of dtype codes defined per minor
 QBITS = (2, 3, 4, 5, 6, 8)
+QBITS_44 = (1,) + QBITS           # 4.4: affine 1-bit
+QMODES = {1: "affine", 2: "nvfp4", 3: "mxfp4", 4: "mxfp8"}
+QMODE_FIXED = {2: (4, 16), 3: (4, 32), 4: (8, 32)}      # 4.4: (qbits, qgroup) of the float modes
 QGROUPS = (32, 64, 128)
 NONE32 = 0xFFFFFFFF
 LAYER_KINDS = {0: {1: "kisi3", 2: "delta", 3: "attention", 4: "eq_moe"}}
 LAYER_KINDS[1] = {**LAYER_KINDS[0], 5: "qdelta", 6: "qattn"}
 LAYER_KINDS[2] = LAYER_KINDS[1]
 LAYER_KINDS[3] = LAYER_KINDS[2]
+LAYER_KINDS[4] = {**LAYER_KINDS[3], 7: "inkling"}       # 4.4: only with profile family 4
 TOKENIZERS = {0: "byte", 1: "bpe", 2: "unigram"}
 ROLES = ["?", "bos", "eos", "pad", "unk", "image_begin", "image_end", "audio_begin", "audio_end",
          "tool_call_begin", "tool_call_end", "tool_result_begin", "tool_result_end",
          "turn_system", "turn_user", "turn_assistant", "turn_end", "think_begin", "think_end", "interrupt"]
 SECTIONS = ["tensors", "layers", "tokenizer", "special_tokens", "provenance", "modality", "profile",
             "tensor_ext", "files", "shards", "selftest"]
-SECTIONS_USED = {0: 6, 1: 7, 2: 11, 3: 11}   # slots in use per minor; the rest MUST be zero
+SECTIONS_USED = {0: 6, 1: 7, 2: 11, 3: 11, 4: 11}   # slots in use per minor; the rest MUST be zero
 SECTIONS_OPTIONAL = {6, 8, 9, 10}     # may be (0, 0)
 ROOT_TAG = b"KISI0004 root v1"        # 16 bytes, prefix of the signed message
 SHARD_MAGIC = b"KISISHD1"
@@ -86,7 +95,7 @@ _MODAL = struct.Struct("<16I16I")           # 128 B
 _PROFILE = struct.Struct("<24I3d")          # 120 B used of 256
 _PROFILE3 = struct.Struct("<16IQII32s3I")    # family 3 extension at offset 128 (124 B)
 _PROFILE_V2 = struct.Struct("<I4fI3III8I5f4I")  # 4.3: common block of profile version 2 (112 B)
-PROFILE_V2_AT = {1: 120, 2: 120, 3: 256}       # offset of that block inside the profile, per family
+PROFILE_V2_AT = {1: 120, 2: 120, 3: 256, 4: 256}       # offset of that block inside the profile, per family
 PROFILE_V2_KEYS = ["rope_type", "rope_factor", "yarn_beta_fast", "yarn_beta_slow", "yarn_attn_factor",
                    "rope_orig_ctx", "mrope0", "mrope1", "mrope2", "mrope_interleaved", "n_eos",
                    "eos0", "eos1", "eos2", "eos3", "eos4", "eos5", "eos6", "eos7",
@@ -99,8 +108,28 @@ NAN32 = 0x7FC00000                             # the one NaN bit pattern allowed
 VALUE_ROOT_TAG = b"KISI-VALUE-ROOT-1\0"
 PROFILE_BYTES = 256
 PROFILE3_BYTES = 512
-FAMILIES = {1: "qwen35", 2: "qwen3", 3: "qwen_moe_hybrid"}
-FAMILIES_FOR_MINOR = {0: (), 1: (1, 2), 2: (1, 2, 3), 3: (1, 2, 3)}
+FAMILIES = {1: "qwen35", 2: "qwen3", 3: "qwen_moe_hybrid", 4: "inkling2_loop"}
+FAMILIES_FOR_MINOR = {0: (), 1: (1, 2), 2: (1, 2, 3), 3: (1, 2, 3), 4: (1, 2, 3, 4)}
+_PROFILE4 = struct.Struct("<4I32s11I7f2I")      # 4.4: family 4 extension at offset 128 (128 B)
+PROFILE4_KEYS = ["num_experts", "top_k", "shared_experts", "window", "local_layers", "loop_start", "loop_end",
+                 "loop_passes", "loop_gate_rank", "d_rel", "rel_extent", "attn_res_block", "attn_res_norm",
+                 "vocab_unpadded", "log_n_floor", "flags", "final_softcap", "gate_softcap", "up_softcap",
+                 "route_scale", "log_alpha", "qk_clip", "rel_clip", "pad2", "pad3"]
+E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
+
+
+def e4m3fn(b):
+    """E4M3FN byte -> float (bias 7, no infinity, S.1111.111 NaN)."""
+    s = -1.0 if b & 0x80 else 1.0
+    e, m = (b >> 3) & 0xF, b & 7
+    if (b & 0x7F) == 0x7F:
+        return float("nan")
+    return s * (m / 8.0 * 2.0 ** -6 if e == 0 else (1 + m / 8.0) * 2.0 ** (e - 7))
+
+
+def e8m0(b):
+    """E8M0 byte -> 2^(b - 127); 0xFF is NaN."""
+    return float("nan") if b == 0xFF else math.ldexp(1.0, b - 127)
 PROFILE3_KEYS = ["num_experts", "top_k", "moe_ffn", "shared_ffn", "norm_topk", "hc_count", "hc_lowrank", "ple_dim",
                  "ple_conv_k", "ngram_size", "heads_per_ngram", "ix_heads", "ix_kv_heads", "ix_head_dim", "ix_budget",
                  "ix_compress", "ngram_vocab_base", "output_gate", "pad1", "ple_layers", "mrope0", "mrope1", "mrope2"]
@@ -268,7 +297,7 @@ def nbytes(dtype, shape, qbits=0):
     if dtype == "Q4_0_QS":
         return 0 if cols % 32 else n // 2
     if dtype == "QPACK":
-        return 0 if qbits not in QBITS or cols * qbits % 32 else n * qbits // 8
+        return 0 if qbits not in QBITS_44 or cols * qbits % 32 else n * qbits // 8
     return 0
 
 
@@ -300,6 +329,7 @@ class Kisi:
         self._provenance()
         self._modality()
         self._profile()
+        self._check44()
         self._files()
         self._selftest()
         if verify_hash:
@@ -467,8 +497,14 @@ class Kisi:
             dtn = DTYPES[dt]
             shard, qmode, qbits, qgroup, isc, ibi, sha = self.ext[i] if self.ext else (0, 0, 0, 0, NONE32, NONE32, bytes(32))
             if dtn == "QPACK":
-                _need(qmode == 1 and qbits in QBITS and qgroup in QGROUPS, "Q01",
-                      "tensor %s: QPACK needs qmode 1, qbits in %s, qgroup in %s" % (name, QBITS, QGROUPS))
+                if qmode == 1:
+                    bits_ok = QBITS_44 if self.minor >= 4 else QBITS
+                    _need(qbits in bits_ok and qgroup in QGROUPS, "Q01",
+                          "tensor %s: affine QPACK needs qbits in %s, qgroup in %s" % (name, bits_ok, QGROUPS))
+                else:
+                    _need(self.minor >= 4 and qmode in QMODE_FIXED and (qbits, qgroup) == QMODE_FIXED[qmode], "Q01",
+                          "tensor %s: QPACK qmode %d (minor 4: 2 nvfp4 4/16, 3 mxfp4 4/32, 4 mxfp8 8/32)"
+                          % (name, qmode))
                 cols = shape[-1]
                 want = nbytes(dtn, shape, qbits)
                 _need(cols % qgroup == 0 and want != 0 and want == nb, "Q02",
@@ -490,7 +526,7 @@ class Kisi:
             self.tensors[name] = {"dtype": dtn, "shape": shape, "offset": toff, "bytes": nb, "layer": layer,
                                   "shard": shard, "sha256": sha if self.ext else None}
             if dtn == "QPACK":
-                self.tensors[name].update(qbits=qbits, qgroup=qgroup, _isc=isc, _ibi=ibi)
+                self.tensors[name].update(qmode=qmode, qbits=qbits, qgroup=qgroup, _isc=isc, _ibi=ibi)
             order.append(name)
         self.order = order
         for name in order:                       # QPACK companions (spec 5.6)
@@ -498,6 +534,26 @@ class Kisi:
             if t["dtype"] != "QPACK":
                 continue
             want = t["shape"][:-1] + [t["shape"][-1] // t["qgroup"]]
+            if t["qmode"] != 1:                  # 4.4: float modes, U8 scale bytes, no biases (Q03, Q05)
+                idx = t["_isc"]
+                _need(idx < self.n_tensors and order[idx] != name, "Q03", "tensor %s: scales index invalid" % name)
+                c = self.tensors[order[idx]]
+                _need(c["dtype"] == "U8" and c["shape"] == want, "Q03",
+                      "tensor %s: scales must be U8 of shape %s" % (name, want))
+                t["scales"], t["biases"], t["global_scale"] = order[idx], None, None
+                g = t["_ibi"]
+                if t["qmode"] == 2 and g != NONE32:
+                    gshape = t["shape"][:-2] or [1]
+                    _need(g < self.n_tensors and order[g] not in (name, order[idx]), "Q05",
+                          "tensor %s: global scale index invalid" % name)
+                    gc = self.tensors[order[g]]
+                    _need(gc["dtype"] == "F32" and gc["shape"] == gshape, "Q05",
+                          "tensor %s: global scale must be F32 of shape %s" % (name, gshape))
+                    t["global_scale"] = order[g]
+                else:
+                    _need(g == NONE32, "Q03", "tensor %s: biases must be 0xFFFFFFFF for qmode %d" % (name, t["qmode"]))
+                del t["_isc"], t["_ibi"]
+                continue
             comp = []
             _need(t["_isc"] != t["_ibi"], "Q03", "tensor %s: scales and biases must be two tensors" % name)
             for idx in (t["_isc"], t["_ibi"]):
@@ -634,8 +690,8 @@ class Kisi:
         _need(n >= 8, "R01", "profile section too small")
         fam, ver = struct.unpack_from("<II", self.d, o)
         if fam in FAMILIES_FOR_MINOR[self.minor]:
-            size = PROFILE3_BYTES if fam == 3 else PROFILE_BYTES
-            vers = (1, 2) if self.minor >= 3 else (1,)      # 4.3: version 2 only in a minor 3 file
+            size = PROFILE3_BYTES if fam in (3, 4) else PROFILE_BYTES
+            vers = (2,) if fam == 4 else (1, 2) if self.minor >= 3 else (1,)   # 4.3: v2 from minor 3; 4.4: fam 4 v2 only
             _need(n == size and ver in vers, "R02", "profile family %d must be %d bytes, version %s"
                   % (fam, size, " or ".join(map(str, vers))))
             # 4.3 (A3): a file with a version 2 profile must not have a compat_minor that a 4.2 reader accepts
@@ -644,7 +700,8 @@ class Kisi:
                   "profile version 2 with compat_minor 2: a 4.2 reader would open the file")
             v = _PROFILE.unpack_from(self.d, o)
             # used byte ranges: common 0-120, family 3 extension 128-252, version 2 block (112 B); the rest is zero
-            used = [(0, _PROFILE.size)] + ([(128, 128 + _PROFILE3.size)] if fam == 3 else [])
+            used = [(0, _PROFILE.size)] + ([(128, 128 + _PROFILE3.size)] if fam == 3 else []) + \
+                ([(128, 128 + _PROFILE4.size)] if fam == 4 else [])
             if ver == 2:
                 used.append((PROFILE_V2_AT[fam], PROFILE_V2_AT[fam] + _PROFILE_V2.size))
             gaps = [(a[1], b[0]) for a, b in zip(used, used[1:] + [(n, n)])]
@@ -665,12 +722,59 @@ class Kisi:
                 e["ple_layers"] = [i for i in range(self.n_layers) if bits >> i & 1]
                 del e["pad1"]
                 p.update(e)
+            if fam == 4:
+                p.update(self._profile4(o, p))
             if ver == 2:
                 p.update(self._profile_v2(o + PROFILE_V2_AT[fam], p))
+                if fam == 4:
+                    _need(p["mtp_layers"] == 0, "R06", "family 4: mtp_layers must be 0 in 4.4")
             p["family"] = FAMILIES[fam]
             self.profile = p
         else:
             self.profile = {"family": "unknown:%d" % fam, "version": ver, "bytes": n}
+
+    def _profile4(self, o, p):
+        """4.4: profile family 4 (inkling2_loop), rule R06. Returns the decoded extension fields."""
+        e = dict(zip(PROFILE4_KEYS, _PROFILE4.unpack_from(self.d, o + 128)))
+        bits = int.from_bytes(e["local_layers"], "little")
+        _need(all(p[k] == 0 for k in ("rot_dim", "nk", "nv", "dk", "dv", "tie", "norm_plus_one", "angle_f32",
+                                       "attn_plain")) and p["rope_theta"] == 0 and p["eps_l2"] == 0 and p["ffn"] >= 1,
+              "R06", "family 4: rot_dim, nk, nv, dk, dv, tie, norm_plus_one, angle_f32, attn_plain, rope_theta, "
+                     "eps_l2 must be 0, ffn >= 1")
+        _need(e["num_experts"] == self.num_experts and e["top_k"] == self.top_k and 1 <= e["top_k"] <= e["num_experts"]
+              and e["shared_experts"] == 0, "R06", "family 4: experts / top_k / shared_experts invalid")
+        _need(e["loop_start"] < e["loop_end"] <= self.n_layers and e["loop_passes"] >= 1 and
+              (e["loop_passes"] == 1 or e["loop_gate_rank"] >= 1), "R06", "family 4: loop fields invalid")
+        _need(bits >> self.n_layers == 0 and (bits == 0 or e["window"] >= 1), "R06", "family 4: local_layers / window invalid")
+        for i, l in enumerate(self.layers):
+            _need(l["window"] == (e["window"] if bits >> i & 1 else 0), "R06",
+                  "family 4: layer %d window must be %d" % (i, e["window"] if bits >> i & 1 else 0))
+        _need(e["d_rel"] >= 1 and e["rel_extent"] >= 1 and e["attn_res_block"] >= 1 and e["attn_res_norm"] <= 1 and
+              1 <= e["vocab_unpadded"] <= self.vocab and e["flags"] & ~3 == 0 and e["pad2"] == 0 and e["pad3"] == 0,
+              "R06", "family 4: d_rel, rel_extent, attn_res, vocab_unpadded, flags or pads invalid")
+        fk = ("final_softcap", "gate_softcap", "up_softcap", "route_scale", "log_alpha", "qk_clip", "rel_clip")
+        _need(all(math.isfinite(e[k]) and e[k] > 0 for k in fk), "R06", "family 4: f32 fields must be finite and > 0")
+        e["local_layers"] = [i for i in range(self.n_layers) if bits >> i & 1]
+        e["use_gate_bias"], e["value_norm_no_gamma"] = e["flags"] & 1, e["flags"] >> 1 & 1
+        for k in ("flags", "pad2", "pad3"):
+            del e[k]
+        return e
+
+    def _check44(self):
+        """4.4: global scales finite and > 0 (Q05), kind 7 exactly with family 4 (L05), compat_minor 0 when a
+        minor 4 addition is used (H07)."""
+        for name, t in self.tensors.items():
+            if t.get("global_scale"):
+                g = struct.unpack("<%df" % (self.tensors[t["global_scale"]]["bytes"] // 4), bytes(self.raw(t["global_scale"])))
+                _need(all(math.isfinite(x) and x > 0 for x in g), "Q05", "tensor %s: global scales must be finite and > 0" % name)
+        kind7 = any(l["kind"] == "inkling" for l in self.layers)
+        fam4 = self.profile is not None and self.profile.get("family") == "inkling2_loop"
+        _need(kind7 == fam4 and (not fam4 or all(l["kind"] == "inkling" for l in self.layers)), "L05",
+              "layer kind 7 exactly with profile family 4, and then for every layer")
+        if self.minor >= 4 and not self.compat_read:
+            uses = fam4 or kind7 or any(t.get("qmode", 1) != 1 or t.get("qbits") == 1 for t in self.tensors.values())
+            _need(not uses or self.compat_minor == 0, "H07",
+                  "a file that uses a minor 4 addition must have compat_minor 0")
 
     def _profile_v2(self, at, p):
         """4.3: the 112-byte common block of profile version 2 (rule R05). Returns the decoded fields."""
@@ -897,6 +1001,8 @@ class Kisi:
             nb, dt = x.encode("utf-8"), t["dtype"].encode("ascii")
             h.update(struct.pack("<H", len(nb)) + nb + struct.pack("<B", len(dt)) + dt)
             h.update(struct.pack("<BHi", t.get("qbits", 0), t.get("qgroup", 0), t["layer"]))
+            if t.get("qmode", 1) != 1:             # 4.4: the float modes add their qmode byte (affine roots unchanged)
+                h.update(struct.pack("<B", t["qmode"]))
             h.update(struct.pack("<B", len(t["shape"])) + b"".join(struct.pack("<Q", d) for d in t["shape"]))
             h.update(sha)
         return h.hexdigest()
@@ -998,6 +1104,23 @@ class Kisi:
             q[0::2] = (b & 15).astype(np.float32) - 8
             q[1::2] = (b >> 4).astype(np.float32) - 8
             return (q.reshape(-1, 32) * sc[:, None]).reshape(-1)
+        if dt == "QPACK" and t["qmode"] != 1:          # 4.4: fl32(code x scale), then the global scale (2.3, 2.4)
+            bits, grp, cols = t["qbits"], t["qgroup"], t["shape"][-1]
+            rows = t["bytes"] * 8 // (bits * cols)
+            q = qpack_unpack(raw, rows, cols, bits)
+            if bits == 4:
+                k = np.array(E2M1, np.float32)[q]
+            else:
+                k = np.array([e4m3fn(i) for i in range(256)], np.float32)[q]
+            sb = np.frombuffer(self.raw(t["scales"]), np.uint8)
+            tab = np.array([e4m3fn(i) if t["qmode"] == 2 else e8m0(i) for i in range(256)], np.float64)
+            s = np.repeat(tab[sb].reshape(rows, cols // grp), grp, axis=1)
+            v = (k.astype(np.float64) * s).astype(np.float32)
+            if t.get("global_scale"):
+                g = np.frombuffer(self.raw(t["global_scale"]), "<f4")
+                per = rows // g.size                       # rows of one 2-D matrix
+                v = (v.astype(np.float64) * np.repeat(g.astype(np.float64), per)[:, None]).astype(np.float32)
+            return v.reshape(-1)
         if dt == "QPACK":
             bits, grp, cols = t["qbits"], t["qgroup"], t["shape"][-1]
             rows = t["bytes"] * 8 // (bits * cols)
@@ -1036,6 +1159,23 @@ class Kisi:
                     out.append(_f32(((x & 15) - 8) * s))
                     out.append(_f32(((x >> 4) - 8) * s))
             return out
+        if dt == "QPACK" and t["qmode"] != 1:
+            bits, grp, cols = t["qbits"], t["qgroup"], t["shape"][-1]
+            sb = bytes(self.raw(t["scales"]))
+            g = list(struct.unpack("<%df" % (self.tensors[t["global_scale"]]["bytes"] // 4),
+                                   bytes(self.raw(t["global_scale"])))) if t.get("global_scale") else None
+            row_bytes = cols * bits // 8
+            rows = len(b) // row_bytes
+            out = []
+            for r in range(rows):
+                acc = int.from_bytes(b[r * row_bytes:(r + 1) * row_bytes], "little")
+                for j in range(cols):
+                    q = acc >> (j * bits) & ((1 << bits) - 1)
+                    kv = E2M1[q] if bits == 4 else e4m3fn(q)
+                    sbyte = sb[r * (cols // grp) + j // grp]
+                    x = _f32(kv * (e4m3fn(sbyte) if t["qmode"] == 2 else e8m0(sbyte)))
+                    out.append(_f32(x * g[r // (rows // len(g))]) if g else x)
+            return out
         if dt == "QPACK":
             bits, grp, cols = t["qbits"], t["qgroup"], t["shape"][-1]
             sc, bi = self.values(t["scales"]), self.values(t["biases"])
@@ -1066,8 +1206,10 @@ class Kisi:
                 e["shard"] = t["shard"]
                 e["sha256"] = t["sha256"].hex() if any(t["sha256"]) else None
                 if t["dtype"] == "QPACK":
-                    e["quant"] = {"mode": "affine", "bits": t["qbits"], "group": t["qgroup"],
+                    e["quant"] = {"mode": QMODES[t["qmode"]], "bits": t["qbits"], "group": t["qgroup"],
                                   "scales": t["scales"], "biases": t["biases"]}
+                    if t["qmode"] == 2:
+                        e["quant"]["global_scale"] = t["global_scale"]
             tensors.append(e)
         out = {"format": "KISI0004", "minor": self.minor, "n_layers": self.n_layers, "dim": self.dim,
                "heads": self.heads, "num_experts": self.num_experts, "vocab": self.vocab,
@@ -1263,7 +1405,9 @@ def build_kisi_set(*, dim, heads, vocab, tensors, layers, tokenizer=None, specia
             q = q[0] if q else None
             d = sha[i] if digests else bytes(32)
             if q:
-                ext += _EXT.pack(place[i][0], 1, q["bits"], q["group"], index[q["scales"]], index[q["biases"]], d)
+                bi = q.get("biases")
+                ext += _EXT.pack(place[i][0], q.get("mode", 1), q["bits"], q["group"], index[q["scales"]],
+                                 NONE32 if bi is None else index[bi], d)
             else:
                 ext += _EXT.pack(place[i][0], 0, 0, 0, NONE32, NONE32, d)
         parts.append((7, ext))
@@ -1374,6 +1518,30 @@ def profile_v2(profile_v1, **f):
     return bytes(b)
 
 
+def profile_family4(**f):
+    """4.4 (draft): a 512-byte family 4 profile, version 1 layout plus the family 4 extension; pass it to
+    profile_v2() to add the common block (version 2 is required for family 4). Keys: PROFILE_KEYS (family and
+    version are set) and PROFILE4_KEYS; local_layers is a list of layer indices."""
+    v1 = dict.fromkeys(PROFILE_KEYS, 0)
+    v1.update(family=4, version=1, bos_id=NONE32, eos_id=NONE32, eps=0.0, eps_l2=0.0, rope_theta=0.0)
+    e = dict.fromkeys(PROFILE4_KEYS, 0)
+    for k, x in f.items():
+        if k in v1 and k not in ("family", "version"):
+            v1[k] = x
+        elif k in e:
+            e[k] = x
+        else:
+            raise ValueError("unknown family 4 field %s" % k)
+    bits = 0
+    for i in (e["local_layers"] or []):
+        bits |= 1 << i
+    e["local_layers"] = bits.to_bytes(32, "little")
+    b = bytearray(PROFILE3_BYTES)
+    b[0:_PROFILE.size] = _PROFILE.pack(*[v1[k] for k in PROFILE_KEYS])
+    b[128:128 + _PROFILE4.size] = _PROFILE4.pack(*[e[k] for k in PROFILE4_KEYS])
+    return bytes(b)
+
+
 def byte_tokenizer():
     return {"kind": 0, "entries": [(bytes([i]), 0.0) for i in range(256)]}
 
@@ -1384,10 +1552,10 @@ def main(argv):
     if "--spek" in argv:
         i = argv.index("--spek")
         val = argv[i + 1] if i + 1 < len(argv) else ""
-        if val not in ("4.2", "4.3"):
-            print("--spek must be 4.2 or 4.3", file=sys.stderr)
+        if val not in ("4.2", "4.3", "4.4"):
+            print("--spek must be 4.2, 4.3 or 4.4", file=sys.stderr)
             return 2
-        rmin = 3 if val == "4.3" else 2
+        rmin = {"4.2": 2, "4.3": 3, "4.4": 4}[val]
         del argv[i:i + 2]
     if len(argv) < 3 or argv[1] not in ("check", "verify", "dump", "tensor", "value-root"):
         print(__doc__)

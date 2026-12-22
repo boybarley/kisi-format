@@ -180,7 +180,8 @@ R06 (all must hold):
 5. The seven f32 fields are finite and > 0.
 6. `mtp_layers` 0 (section 3.4).
 
-Layer kind 7 exists only with family 4 (and family 4 only with kind 7).
+Rule **L05** (new): layer kind 7 exists only with profile family 4, and a family 4 file has kind 7 for every
+layer. Kind 7 in a file read as minor 0 … 3 is an unknown kind (L02, unchanged).
 
 ### 3.4 Tensor names (normative for family 4)
 
@@ -225,7 +226,8 @@ name (the drafter tensors listed above are dropped, not refused).
 | :--- | :--- |
 | H04 | a 4.4 reader: `format_minor` ≤ 4, or 2 ≤ `compat_minor` ≤ 4 |
 | H07 | minor 4 read natively: as minor 3; `compat_minor` 0 when any minor 4 addition is used, else 0, 2 or 3 |
-| L01 | layer kind 7 only in a file read as minor 4 and only with family 4 |
+| L02 | unchanged; kind 7 is known only in a file read as minor 4 |
+| L05 | new: kind 7 exactly with family 4, and then for every layer (section 3.3) |
 | Q01 | `qmode` 1 … 4 and their `qbits` / `qgroup` (section 2.1) |
 | Q03 | scale and bias companions per mode (section 2.5) |
 | Q05 | new: global scale of mode 2 |
@@ -234,11 +236,17 @@ name (the drafter tensors listed above are dropped, not refused).
 | W05 | new, writers: no NaN scales; no divide-convention or MLX-`global_scale` NVFP4 source |
 | W06 | new, writers: family 4 names and refusals (section 3.4) |
 
-## 5. Level 2 output
+## 5. Level 2 output and `value_root`
 
-A version 2 profile of family 4 is printed as Appendix A.7 of 4.3 with the family 4 fields added under `family4`
-in the order of section 3.2 (`local_layers` as the list of set bit indices). QPACK tensors gain
-`qmode` (name) and, for mode 2, `global_scale` (the tensor name or null).
+A family 4 profile is printed as a version 2 profile (4.3 Appendix A.7) with the family 4 fields of section 3.2
+added at the top level of `profile`: `local_layers` as the list of set layer indices, `flags` as `use_gate_bias` and
+`value_norm_no_gamma` (0 or 1), `pad2` and `pad3` left out; `family` is `"inkling2_loop"`. A QPACK tensor's
+`quant` gives `mode` as `"affine"`, `"nvfp4"`, `"mxfp4"` or `"mxfp8"`; `biases` is null for the float modes, and
+mode 2 adds `global_scale` (the tensor name or null). `value_fnv1a64` is over the Level 2 values of sections 2.3
+and 2.4.
+
+`value_root` (4.3 section 5): for a QPACK tensor with `qmode` ≠ 1, one byte `qmode` follows the `qbits`, `qgroup`,
+`layer` fields. Affine tensors hash exactly as in 4.3, so the `value_root` of every 4.3 file is unchanged.
 
 ## 6. Reference implementation
 
@@ -253,9 +261,19 @@ and family 4 from an MLX checkpoint.
   Its `weight_scale_2` is F32 `[128]`, one factor per expert. MLX's own `global_scale` quantisation matches none
   of four formulas (part C; section 2.4).
 
-## 8. Conformance (plan)
+## 8. Conformance
 
-- Kit version 5 (`kesesuaian/vektor44/`): valid files for each mode and bit width, family 4 (with and without vision), and invalid vectors for Q01, Q03, Q05, R02, R06, L01, H04 and H07. Kit 4 runs unchanged under 4.4.
+- Kit version 5 (`kesesuaian/vektor44/`, built by `buat_vektor44.py`): 44 vectors, 4 valid (every float mode, a
+  global scale per expert and per matrix, affine 1-bit with groups 32 and 128, family 4 with local and global
+  layers, a plain minor 4 file with `compat_minor` 0 and with 3) and 40 invalid (Q01 ×5, Q03 ×3, Q05 ×6, H07 ×3,
+  L02, L05 ×2, R02 ×3, R06 ×17). The builder computes every float-mode value twice, by the numpy and the
+  pure-Python path of the reference reader, and stops on any difference.
+- A 4.4 reader runs kit 4 with `jalankan.py vektor43 --override vektor44/MANIFEST.json`: three kit-4 vectors
+  about "a minor newer than 3" change (`n3_H04_1`, `n3_H04_2` become valid, `v3_compat4` becomes H07 because a
+  minor 4 file is now read natively) and `v3_compat4_profile2` loses `format_minor`/`compat_minor` in its dump.
+  Kit 3 runs as for 4.3 (`--override vektor43/MANIFEST.json`).
+- Reference reader `ref/kisi_ref.py --spek 4.4` (22 Dec 2026): kit 5 44/44, Level 2 4/4; kit 4 with the overrides
+  99/99, Level 2 21/21; kit 3 71/71, Level 2 15/15; and as a 4.3 reader kit 4 still 99/99, Level 2 20/20.
 - 4.4 becomes final when Boy approves the text and the bihaba-serve reader (C++) passes kit 5 at Level 2 with no
   open finding, as for 4.1 … 4.3. Level 3: the Inkling 2 engine reading the KISI file gives greedy output equal
   to its run from the MLX folder.
@@ -276,5 +294,6 @@ and family 4 from an MLX checkpoint.
 ## Appendix D. Changes from 4.3.4
 
 Draft 1 (22 Dec 2026): sections 1 … 9.
-Draft 2 (22 Dec 2026): points of section 9 decided; the drafter taken out of family 4 (sections 3.2 … 3.4, R06.6),
+Draft 2 (22 Dec 2026): reference reader and kit 5 (section 8); L05 replaces the L01 of draft 1 (L01 is the
+layer-section size); `value_root` adds `qmode` for the float modes (section 5); points of section 9 decided; the drafter taken out of family 4 (sections 3.2 … 3.4, R06.6),
 profile bytes 368 … 511 reserved as 0.

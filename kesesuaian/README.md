@@ -48,6 +48,26 @@ python3 -I jalankan_sesi.py --reader 'my_reader {} {model}'   # your reader; --n
 
 `buat_vektor_sesi.py` regenerates them byte-identically.
 
+## 4.4 vectors (kit version 5, DRAFT 22 Dec 2026)
+
+`vektor44/` holds 44 vectors for a 4.4 reader (format_minor 4), built from the draft `spek/KISI-FORMAT-4.4.md`
+(draft 2, not final): 4 valid, 40 invalid. They cover the QPACK float modes nvfp4 / mxfp4 / mxfp8 with U8 scale
+bytes and nvfp4 global scales (Q01, Q03, Q05), affine 1-bit, layer kind 7 (L02, L05), profile family 4
+`inkling2_loop` (R02, R06) and `compat_minor` with minor 4 additions (H07).
+
+```
+python3 -I buat_vektor44.py vektor44 vektor43        # rebuild (byte-identical); also checks kit 4 under 4.4
+python3 -I jalankan.py vektor44 --reader "mine=./my_reader check {}" --dump "mine=./my_reader dump {}"
+python3 -I jalankan.py vektor43 --override vektor44/MANIFEST.json --reader "mine=./my_reader check {}" ...
+```
+
+- A 4.4 reader runs kit 4 with `--override vektor44/MANIFEST.json`: `n3_H04_1` and `n3_H04_2` become valid,
+  `v3_compat4` becomes H07 (a minor 4 file is read natively), and `v3_compat4_profile2` loses `format_minor` and
+  `compat_minor` from its dump. `buat_vektor44.py` stops if any other kit-4 vector changes.
+- Reference reader: `python3 -I ../ref/kisi_ref.py check FILE --spek 4.4`.
+- The builder computes every float-mode value twice (numpy and pure Python) and stops on any difference. The
+  values against MLX itself: `../bukti/mlx_fp_cek.py` (needs MLX).
+
 ## 4.3 vectors (kit version 4, final 17 Dec 2026)
 
 `vektor43/` holds 97 vectors for a 4.3 reader (format_minor 3): 19 valid, 78 invalid. They cover profile version 2

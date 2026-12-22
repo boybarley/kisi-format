@@ -11,6 +11,9 @@ Untuk setiap mode x dtype bobot bf16/f16/f32 (matriks acak 48 x 256):
   C  nvfp4 dengan global_scale: tiga kandidat rumus, dicatat mana yang sama bit dengan MLX
   D  tensor expert Inkling 2 asli (lapis 0 gate_proj, bila MODEL diberikan): definisi B == mx.dequantize, plus
      bentuk dan dtype weight_scale_2, dan baris kode mlx-vlm yang memakainya
+  E  (draf 4.4) byte MLX disimpan ke file KISI minor 4 oleh ../ref/kisi_ref.py, lalu nilai pembaca referensi
+     (--spek 4.4) == mx.dequantize float32 untuk ketiga mode x tiga dtype; untuk expert Inkling asli (2 expert,
+     dengan weight_scale_2): nilai == fl32(g x mx.dequantize float32)
 Pemakaian: python3 -I mlx_fp_cek.py [MODEL_DIR]
 """
 import glob
@@ -127,6 +130,7 @@ if len(sys.argv) > 1:
     for k, f in need.items():
         arr[k] = mx.load(os.path.join(md, f))[k]
     wq, s = arr[base + ".weight"], arr[base + ".scales"]
+    wq_real, s_real, g_real = wq, s, arr.get(base + ".weight_scale_2")
     print(f"D {base}: weight {tuple(wq.shape)} {wq.dtype}, scales {tuple(s.shape)} {s.dtype}", end="")
     if base + ".weight_scale_2" in arr:
         g2 = arr[base + ".weight_scale_2"]
@@ -151,4 +155,56 @@ if len(sys.argv) > 1:
                     print(f"  mlx-vlm {os.path.relpath(f, root)}:{i + 1}: {line.strip()[:140]}")
     except ImportError:
         print("  mlx_vlm tidak terpasang di python ini")
+# E: lewat file KISI minor 4 dan pembaca referensi
+import tempfile  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ref"))
+import kisi_ref as K  # noqa: E402
+
+tmp = tempfile.mkdtemp()
+e_ok = e_n = 0
+mx.random.seed(23)
+for mode, grp, bits in MODES:
+    qm = {"nvfp4": 2, "mxfp4": 3, "mxfp8": 4}[mode]
+    for dn, dt in DT.items():
+        w = (mx.random.normal((48, 256)) * 0.05).astype(dt)
+        out = mx.quantize(w, group_size=grp, bits=bits, mode=mode)
+        wq, s = out[0], out[1]
+        mx.eval(wq, s)
+        t = [("w", "QPACK", [48, 256], np.array(wq).astype("<u4").tobytes(), -1,
+              {"mode": qm, "bits": bits, "group": grp, "scales": "w.scales", "biases": None}),
+             ("w.scales", "U8", [48, 256 // grp], np.array(s).astype(np.uint8).tobytes(), -1)]
+        path = os.path.join(tmp, "e_%s_%s.kisi4" % (mode, dn))
+        K.write_kisi(path, dim=64, heads=4, vocab=1, tensors=t, layers=[{"kind": 2}], minor=4, digests=True,
+                     provenance={"license": "Apache-2.0"})
+        k = K.Kisi(path, reader_minor=4)
+        v = k.values("w")
+        ref, _ = dequant_f32(wq, s, None, grp, bits, mode)
+        same = np.array_equal(v.view(np.uint32), ref.astype(np.float32).reshape(-1).view(np.uint32))
+        e_n += 1
+        e_ok += same
+        k.close()
+print(f"E KISI minor 4 -> pembaca referensi 4.4 == mx.dequantize f32: {e_ok}/{e_n}")
+semua = semua and e_ok == e_n
+if len(sys.argv) > 1:
+    e2 = 2
+    wq2, s2, g2 = wq_real[:e2], s_real[:e2], np.array(g_real.astype(mx.float32))[:e2]
+    rows, cols = wq2.shape[1], wq2.shape[2] * 8
+    t = [("x.gate_proj", "QPACK", [e2, rows, cols], np.array(wq2).astype("<u4").tobytes(), -1,
+          {"mode": 2, "bits": 4, "group": 16, "scales": "x.gate_proj.scales", "biases": "x.gate_proj.weight_scale_2"}),
+         ("x.gate_proj.scales", "U8", [e2, rows, cols // 16], np.array(s2).astype(np.uint8).tobytes(), -1),
+         ("x.gate_proj.weight_scale_2", "F32", [e2], g2.astype("<f4").tobytes(), -1)]
+    path = os.path.join(tmp, "e_inkling.kisi4")
+    K.write_kisi(path, dim=64, heads=4, vocab=1, tensors=t, layers=[{"kind": 2}], minor=4, digests=True,
+                 provenance={"license": "Apache-2.0"})
+    k = K.Kisi(path, reader_minor=4)
+    v = k.values("x.gate_proj").reshape(e2, rows, cols)
+    nb = 0
+    for i in range(e2):
+        d, _ = dequant_f32(wq2[i], s2[i], None, 16, 4, "nvfp4")
+        want = (d.astype(np.float64) * np.float64(g2[i])).astype(np.float32)
+        nb += int(np.sum(v[i].view(np.uint32) != want.view(np.uint32)))
+    print(f"E Inkling 2 lapis 0 gate_proj expert 0..1 dengan weight_scale_2 lewat KISI: "
+          f"{'SAMA' if nb == 0 else f'BEDA {nb}'}")
+    semua = semua and nb == 0
+    k.close()
 print("SEMUA COCOK" if semua else "ADA YANG BEDA")

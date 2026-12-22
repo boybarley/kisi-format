@@ -50,14 +50,16 @@ def main():
     ap.add_argument("--dump", action="append", default=[])
     ap.add_argument("--verify", action="append", default=[],
                     help="NAME=CMD that also hashes the payload (vectors with mode verify, rule D03)")
-    ap.add_argument("--override", help="MANIFEST.json of the 4.3 kit: apply its overrides_kit3 to this kit")
+    ap.add_argument("--override", help="MANIFEST.json of a newer kit: apply its overrides_kit<N> for this kit "
+                    "(the 4.3 kit overrides kit 3, the 4.4 kit overrides kit 4)")
     ap.add_argument("--json")
     a = ap.parse_args()
     man = json.load(open(os.path.join(a.dir, "MANIFEST.json")))
     vec = man["vectors"]
     out = {"spec": man["spec"], "kit_version": man["kit_version"], "readers": {}}
     if a.override:
-        ov = json.load(open(a.override))["overrides_kit3"]
+        om = json.load(open(a.override))
+        ov = om.get("overrides_kit%d" % man["kit_version"]) or om["overrides_kit3"]
         if ov["kit_version"] != man["kit_version"] or ov["spec"] != man["spec"]:
             raise SystemExit("--override was made for kit %s (spec %s), this is kit %s (spec %s)"
                              % (ov["kit_version"], ov["spec"], man["kit_version"], man["spec"]))
