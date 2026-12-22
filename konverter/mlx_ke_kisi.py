@@ -61,8 +61,8 @@ from kisi_konversi import (BERKAS_IKUT, PETA_LAPIS, Gagal, bentuk_visi, inti_mtp
                            kartu_rope, ke_qpack, pack_profil, profil_dari_config, profil_v2, rope_dari_config)
 import kisi_konversi  # noqa: E402
 
-VERSI = "mlx_ke_kisi.py 0.3"
-VERSI_P2 = "mlx_ke_kisi.py 0.4 (profil 2, KISI 4.3.0)"
+VERSI = "mlx_ke_kisi.py 0.3.1"
+VERSI_P2 = "mlx_ke_kisi.py 0.4.1 (profil 2, KISI 4.3.0)"
 AWALAN = ("language_model.model.", "model.language_model.", "model.")
 BERKAS_IKUT_MLX = tuple(BERKAS_IKUT) + ("special_tokens_map.json",)
 # 4.3.5: pengaturan praproses gambar ikut bila menara visi ikut, agar engine memakai visi dari berkas ini saja
@@ -874,7 +874,8 @@ def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_g
                                          "frekuensi dasar")
     n = kisi_ref.write_kisi(keluar, dim=D, heads=p["heads"], vocab=V, tensors=tensors, layers=lapis, tokenizer=None,
                             provenance=kartu_obj, minor=3 if profil_versi == 2 else 2, profile=profil, digests=True, files=berkas or None,
-                            selftest=st_obj, shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None, **hdr_moe)
+                            selftest=st_obj, shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None,
+                            page_align=16384, **hdr_moe)
     if peta:
         sha = {t[0]: hashlib.sha256(t[3]).hexdigest() for t in tensors}
         with open(peta, "w", encoding="utf-8") as f:

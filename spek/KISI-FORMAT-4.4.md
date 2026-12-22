@@ -263,8 +263,8 @@ recorded (`profile_v2.mtp_layers`, `mtp_dropped`), W06 refusals, `--peta` with t
 Writer recommendation (not a rule; readers MUST NOT require it): place every tensor of 16384 bytes or more at a
 16384-byte offset (relative to the payload, which is 16384-aligned). An engine can then hand each such tensor to the
 GPU as its own buffer without copying (Apple Silicon pages are 16384 bytes). The padding costs at most 16383 bytes
-per tensor and changes no value, digest rule or value_root. `mlx_ke_kisi.py` 0.5.1 does this for family 4
-(`page_align` in `build_kisi_set`).
+per tensor and changes no value, digest rule or value_root. The reference converters do this for every family
+(`page_align` in `build_kisi_set`; `mlx_ke_kisi.py` 0.3.1 / 0.4.1 / 0.5.1, `kisi_konversi.py`).
 
 ## 7. Evidence
 

@@ -555,9 +555,9 @@ def konversi(folder, keluar, q8=False, kartu=None, qpack=None, grup=64, minor2=F
                     berkas.append((nm, f.read()))
         return kisi_ref.write_kisi(keluar, dim=D, heads=p["heads"], vocab=V, tensors=tensors, layers=lapis,
                                    tokenizer=None, provenance=kartu_obj, minor=3 if profil == 2 else 2,
-                                   profile=profil_b, digests=True, files=berkas or None)
+                                   profile=profil_b, digests=True, files=berkas or None, page_align=16384)
     return kisi_ref.write_kisi(keluar, dim=D, heads=p["heads"], vocab=V, tensors=tensors, layers=lapis, tokenizer=None,
-                               provenance=kartu_obj, minor=1, profile=profil_b)
+                               provenance=kartu_obj, minor=1, profile=profil_b, page_align=16384)
 
 
 def main(argv):
