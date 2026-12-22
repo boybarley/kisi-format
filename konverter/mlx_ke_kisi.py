@@ -359,7 +359,7 @@ def mtp_dari_hf(folder_hf, p, q, tc, st_mlx, modul, kisi_ke_dasar):
 
 
 # ---------------------------------------------------------------------------------------------- Inkling 2 (KISI 4.4 draf)
-VERSI_INK = "mlx_ke_kisi.py 0.5 (keluarga 4, KISI 4.4 draf 2)"
+VERSI_INK = "mlx_ke_kisi.py 0.5.1 (keluarga 4, KISI 4.4 draf 2)"
 INK_MODEL = {"language_model.model.embed_tokens": "emb", "language_model.lm_head": "kepala",
              "language_model.model.norm": "norm_akhir", "language_model.model.embed_norm": "embed_norm",
              "language_model.model.final_input.query": "final_input.query",
@@ -557,7 +557,7 @@ def konversi_inkling(folder, keluar, cfg, selftest=None, kartu=None, shard_gb=No
     n = kisi_ref.write_kisi(keluar, dim=D, heads=int(tc["num_attention_heads"]), vocab=V, tensors=tensors, layers=lapis,
                             tokenizer=None, provenance=kartu_obj, minor=4, profile=prof, digests=True,
                             files=berkas or None, selftest=st_obj, num_experts=E, expert_dim=FF, top_k=K_,
-                            shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None)
+                            shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None, page_align=16384)
     if peta:
         sha = {t[0]: hashlib.sha256(t[3]).hexdigest() for t in tensors}
         with open(peta, "w", encoding="utf-8") as f:

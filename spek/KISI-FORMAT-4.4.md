@@ -260,6 +260,12 @@ checkpoint of Inkling 2 (`model_type` `inkling2_loop`, chosen from `config.json`
 `weight_scale_2` as global scales, vision with `config.json` and the image settings file, the drafter dropped and
 recorded (`profile_v2.mtp_layers`, `mtp_dropped`), W06 refusals, `--peta` with the source name of every tensor.
 
+Writer recommendation (not a rule; readers MUST NOT require it): place every tensor of 16384 bytes or more at a
+16384-byte offset (relative to the payload, which is 16384-aligned). An engine can then hand each such tensor to the
+GPU as its own buffer without copying (Apple Silicon pages are 16384 bytes). The padding costs at most 16383 bytes
+per tensor and changes no value, digest rule or value_root. `mlx_ke_kisi.py` 0.5.1 does this for family 4
+(`page_align` in `build_kisi_set`).
+
 ## 7. Evidence
 
 - `bukti/mlx_fp_cek.py` and `bukti/mlx_fp_hasil.txt` (22 Dec 2026, mlx 0.33.0): section 2.3 equals

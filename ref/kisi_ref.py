@@ -1312,7 +1312,7 @@ def build_kisi(**kw):
 def build_kisi_set(*, dim, heads, vocab, tensors, layers, tokenizer=None, special_tokens=(), provenance=None,
                    modality=None, modal_mask=1, minor=0, profile=None, num_experts=0, expert_dim=0, top_k=0,
                    preset=0, param_count=None, digests=False, sign_key=None, files=None, selftest=None,
-                   shard_bytes=None, shard_stem="model", compat_minor=0, extra_sections=None):
+                   shard_bytes=None, shard_stem="model", compat_minor=0, extra_sections=None, page_align=0):
     """Build a KISI0004 file in memory: returns (main bytearray, [(shard_name, bytearray), ...]).
 
     tensors: list of (name, dtype, shape, data_bytes, layer[, quant]). quant (QPACK only) is a dict with
@@ -1323,6 +1323,8 @@ def build_kisi_set(*, dim, heads, vocab, tensors, layers, tokenizer=None, specia
     profile: raw bytes of the profile section (minor >= 1), or None.
     Minor 2 only: digests (SHA-256 per tensor + root), sign_key (32-byte Ed25519 seed; needs digests),
     files (list of (name, bytes)), selftest (dict), shard_bytes (target shard payload size; all tensors go to shards).
+    page_align: tensors of at least this many bytes start at a 16384-byte offset (4.4 section 6, a SHOULD for engines
+    that map tensors to the GPU without copying); 0 = every tensor 64-byte aligned, as before.
     """
     if compat_minor and not (2 <= compat_minor < minor):
         raise ValueError("compat_minor must be 0, or 2 ... minor - 1 (spec 4.5)")
@@ -1338,15 +1340,16 @@ def build_kisi_set(*, dim, heads, vocab, tensors, layers, tokenizer=None, specia
     place, cur, used = [], 0 if not shard_bytes else 1, 0
     shard_end = {}
     for (_n, _dt, _sh, data, _l, *_q) in tensors:
+        al = ALIGN if page_align and len(data) >= page_align else TENSOR_ALIGN
         if shard_bytes:
-            start = _al(used, TENSOR_ALIGN)
+            start = _al(used, al)
             if used and start + len(data) > shard_bytes:
                 cur, start = cur + 1, 0
             place.append((cur, start))
             used = start + len(data)
             shard_end[cur] = used
         else:
-            used = _al(used, TENSOR_ALIGN)
+            used = _al(used, al)
             place.append((0, used))
             used += len(data)
     payload_rel = 0 if shard_bytes else used
