@@ -358,10 +358,224 @@ def mtp_dari_hf(folder_hf, p, q, tc, st_mlx, modul, kisi_ke_dasar):
     return baru, peta, kartu
 
 
+# ---------------------------------------------------------------------------------------------- Inkling 2 (KISI 4.4 draf)
+VERSI_INK = "mlx_ke_kisi.py 0.5 (keluarga 4, KISI 4.4 draf 2)"
+INK_MODEL = {"language_model.model.embed_tokens": "emb", "language_model.lm_head": "kepala",
+             "language_model.model.norm": "norm_akhir", "language_model.model.embed_norm": "embed_norm",
+             "language_model.model.final_input.query": "final_input.query",
+             "language_model.model.message_queries": "message_queries"}
+INK_DRAFTER = ("layers.", "markov_head.", "fuse_weight", "mask_embed", "norm.weight")
+INK_MODE = {"affine": 1, "nvfp4": 2, "mxfp4": 3, "mxfp8": 4}
+
+
+def _ink_nama(k):
+    """Nama MLX Inkling 2 -> (nama KISI, lapis, akhiran pendamping atau None), None untuk drafter, atau Gagal.
+
+    4.4 bagian 3.4: awalan language_model.model.layers.<i>. menjadi L<i>., satu .weight di akhir dibuang; pendamping
+    .scales / .biases / .weight_scale_2 menempel pada nama itu; menara visi vision_tower.* -> visual.* (A.6)."""
+    for akh in (".scales", ".biases", ".weight_scale_2"):
+        if k.endswith(akh):
+            r = _ink_nama(k[:-len(akh)] + ".weight")
+            return None if r is None else (r[0], r[1], akh[1:])
+    if k.startswith("vision_tower."):
+        return "visual." + k[len("vision_tower."):], -1, None
+    if k.startswith(INK_DRAFTER):
+        return None
+    dasar = k[:-len(".weight")] if k.endswith(".weight") else k
+    if dasar in INK_MODEL:
+        return INK_MODEL[dasar], -1, None
+    m = re.match(r"language_model\.model\.layers\.(\d+)\.(.+)$", dasar)
+    if m:
+        return "L%s.%s" % (m.group(1), m.group(2)), int(m.group(1)), None
+    raise Gagal("Inkling 2: nama tensor tidak dikenal %s" % k)
+
+
+def _ink_cfg_q(q, jalur):
+    o = q.get(jalur)
+    o = o if isinstance(o, dict) else q
+    mode = o.get("mode", q.get("mode", "affine"))
+    if mode not in INK_MODE:
+        raise Gagal("%s: mode kuantisasi %s tidak dikenal" % (jalur, mode))
+    return INK_MODE[mode], int(o.get("bits", q.get("bits", 0))), int(o.get("group_size", q.get("group_size", 0)))
+
+
+def _gen_cfg(folder):
+    jalur = os.path.join(folder, "generation_config.json")
+    if not os.path.isfile(jalur):
+        return {}
+    with open(jalur, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def konversi_inkling(folder, keluar, cfg, selftest=None, kartu=None, shard_gb=None, peta=None):
+    """Inkling 2 (model_type inkling2_loop) -> KISI minor 4, profil keluarga 4 versi 2 (4.4 draf 2)."""
+    tc = cfg.get("text_config") or {}
+    lc = tc.get("loop_config") or {}
+    vc = cfg.get("vision_config")
+    # W06: sumber yang tidak bisa ditulis
+    for k, bad in (("q_bias", True), ("o_bias", True), ("is_varloop", True)):
+        if (lc if k == "is_varloop" else tc).get(k) is bad:
+            raise Gagal("Inkling 2: %s true tidak didukung keluarga 4 (W06)" % k)
+    if int(tc.get("n_shared_experts") or 0):
+        raise Gagal("Inkling 2: n_shared_experts > 0 tidak didukung keluarga 4 (W06)")
+    for a, b in (("swa_head_dim", "head_dim"), ("swa_num_attention_heads", "num_attention_heads"),
+                 ("swa_num_key_value_heads", "num_key_value_heads")):
+        if a in tc and tc[a] != tc[b]:
+            raise Gagal("Inkling 2: %s (%s) berbeda dari %s (%s) (W06)" % (a, tc[a], b, tc[b]))
+    q = cfg.get("quantization") or cfg.get("quantization_config") or {}
+    L, D, V = int(tc["num_hidden_layers"]), int(tc["hidden_size"]), int(tc["vocab_size"])
+    E, K_, FF = int(tc["n_routed_experts"]), int(tc["num_experts_per_tok"]), int(tc["intermediate_size"])
+    lokal = [int(i) for i in tc.get("local_layer_ids") or []]
+    win = int(tc.get("sliding_window_size") or 0)
+    src = Sumber(folder)
+    st = src.peta
+    grup, drafter = {}, []
+    for k in st:
+        r = _ink_nama(k)
+        if r is None:
+            drafter.append(k)
+            continue
+        nk, lapis, pend = r
+        g = grup.setdefault(nk, {"lapis": lapis})
+        g[pend or "weight"] = k
+    tensors, baris_peta, n_q, mode_pakai = [], [], 0, {}
+    for nk in sorted(grup, key=lambda x: (grup[x]["lapis"], x)):
+        g = grup[nk]
+        lapis = g["lapis"]
+        kw = g.get("weight")
+        if kw is None:
+            raise Gagal("%s: pendamping tanpa bobot" % nk)
+        dt, bentuk, mv, _ = st[kw]
+        if "scales" in g:
+            jalur = kw[:-len(".weight")] if kw.endswith(".weight") else kw
+            mode, bits, grp = _ink_cfg_q(q, jalur)
+            sdt, sb, smv, _ = st[g["scales"]]
+            if dt != "U32":
+                raise Gagal("%s: bobot terkuantisasi harus U32" % kw)
+            kolom = bentuk[-1] * 32 // bits
+            logis = bentuk[:-1] + [kolom]
+            if sb != bentuk[:-1] + [kolom // grp]:
+                raise Gagal("%s: bentuk skala %s, harap %s" % (kw, sb, bentuk[:-1] + [kolom // grp]))
+            qd = {"mode": mode, "bits": bits, "group": grp, "scales": nk + ".scales", "biases": None}
+            if mode == 1:
+                if "biases" not in g or sdt not in ST_DT or st[g["biases"]][0] != sdt or "weight_scale_2" in g:
+                    raise Gagal("%s: affine butuh .scales dan .biases dtype sama" % kw)
+                qd["biases"] = nk + ".biases"
+            else:
+                if sdt != "U8" or "biases" in g or (mode != 2 and "weight_scale_2" in g):
+                    raise Gagal("%s: mode %s butuh skala U8 tanpa .biases" % (kw, mode))
+                if "weight_scale_2" in g:
+                    qd["biases"] = nk + ".weight_scale_2"
+            tensors.append((nk, "QPACK", logis, mv, lapis, qd))
+            tensors.append((nk + ".scales", sdt, sb, smv, lapis))
+            baris_peta += [(kw, nk), (g["scales"], nk + ".scales")]
+            if qd["biases"]:
+                src_b = g["biases"] if mode == 1 else g["weight_scale_2"]
+                bdt, bb, bmv, _ = st[src_b]
+                if mode == 2 and (bdt != "F32" or bb != (bentuk[:-2] or [1])):
+                    raise Gagal("%s: weight_scale_2 harus F32 %s" % (kw, bentuk[:-2] or [1]))
+                tensors.append((qd["biases"], bdt, bb, bmv, lapis))
+                baris_peta.append((src_b, qd["biases"]))
+            n_q += 1
+            nm_mode = "%s %d-bit g%d" % ({v: k for k, v in INK_MODE.items()}[mode], bits, grp)
+            mode_pakai[nm_mode] = mode_pakai.get(nm_mode, 0) + 1
+        else:
+            if dt not in ST_DT:
+                raise Gagal("%s: dtype %s belum didukung" % (kw, dt))
+            if "biases" in g or "weight_scale_2" in g:
+                raise Gagal("%s: pendamping tanpa skala" % kw)
+            tensors.append((nk, dt, bentuk, mv, lapis))
+            baris_peta.append((kw, nk))
+    visi_nama = [t[0] for t in tensors if t[0].startswith("visual.")]
+    berkas = []
+    for nm in BERKAS_IKUT_MLX + (BERKAS_VISI if visi_nama else ()):
+        jalur = os.path.join(folder, nm)
+        if os.path.isfile(jalur):
+            with open(jalur, "rb") as f:
+                berkas.append((nm, f.read()))
+    if visi_nama and not ({"config.json", "preprocessor_config.json"} <= {b[0] for b in berkas}):
+        raise Gagal("Inkling 2 dengan visual.*: config.json dan preprocessor_config.json wajib ikut (W06)")
+    eos = cfg.get("eos_token_id", tc.get("eos_token_id"))
+    eos = eos if isinstance(eos, list) else ([] if eos is None else [eos])
+    gen = _gen_cfg(folder)
+    ge = gen.get("eos_token_id")
+    for x in (ge if isinstance(ge, list) else [] if ge is None else [ge]):
+        if x not in eos:
+            eos.append(x)
+    eos = [int(x) for x in eos][:8]
+    smp = {}
+    if gen.get("do_sample", True) is not False:
+        for k in ("temperature", "top_p", "min_p", "repetition_penalty", "presence_penalty"):
+            if gen.get(k) is not None:
+                smp[k] = float(gen[k])
+        if gen.get("top_k") is not None:
+            smp["top_k"] = int(gen["top_k"])
+    flags = (1 if tc.get("use_gate_bias") else 0) | (2 if tc.get("use_value_norm_no_gamma") else 0)
+    prof = kisi_ref.profile_family4(
+        n_layers=L, dim=D, ffn=FF, vocab=V, heads=int(tc["num_attention_heads"]),
+        kv_heads=int(tc["num_key_value_heads"]), head_dim=int(tc["head_dim"]), conv_k=int(tc.get("sconv_kernel_size", 0)),
+        has_tokenizer=0, max_context=int(tc.get("model_max_length", 0)), bos_id=kisi_ref.NONE32,
+        eos_id=eos[0] if eos else kisi_ref.NONE32, eps=float(tc.get("rms_norm_eps", 1e-6)),
+        num_experts=E, top_k=K_, shared_experts=0, window=win, local_layers=lokal,
+        loop_start=int(lc.get("core_start", 0)), loop_end=int(lc.get("core_end", 0)),
+        loop_passes=int(lc.get("num_passes", 1)), loop_gate_rank=int(lc.get("gate_rank", 0)),
+        d_rel=int(tc["d_rel"]), rel_extent=int(tc["rel_extent"]),
+        attn_res_block=int(tc["n_layers_per_attn_res_block"]), attn_res_norm=1 if tc.get("attn_res_normalize_values") else 0,
+        vocab_unpadded=int(tc.get("unpadded_vocab_size", V)), log_n_floor=int(tc.get("log_scaling_n_floor", 0)),
+        flags=flags, final_softcap=float(tc["final_logit_softcapping"]), gate_softcap=float(tc["mlp_gate_softcap"]),
+        up_softcap=float(tc["mlp_up_softcap"]), route_scale=float(tc["route_scale"]),
+        log_alpha=float(tc["log_scaling_alpha"]), qk_clip=float(tc["qk_l2_clip_threshold"]),
+        rel_clip=float(tc["rel_l2_clip_threshold"]))
+    prof = kisi_ref.profile_v2(prof, eos_ids=eos, **smp)
+    lapis = [{"kind": 7, "heads": int(tc["num_attention_heads"]), "num_experts": E, "expert_dim": FF, "top_k": K_,
+              "window": win if i in lokal else 0} for i in range(L)]
+    mc = cfg.get("mtp_config") or {}
+    kartu_obj = {"license": "lihat model asal",
+                 "source": {"format": "mlx", "config_model_type": cfg.get("model_type"),
+                            "quantized_tensors": dict(sorted(mode_pakai.items()))},
+                 "converter": VERSI_INK,
+                 "copy": "bobot, skala, bias dan weight_scale_2 disalin byte demi byte dari safetensors MLX",
+                 "profile_v2": {"mtp_layers": int(mc.get("num_hidden_layers") or 0),
+                                "mtp_dropped": ("drafter blok Inkling (%d tensor: layers.*, markov_head.*, mask_embed, "
+                                                "fuse_weight, norm.weight) tidak ditulis: tidak ada implementasi rujukan "
+                                                "(drafter inkling_mtp mlx-vlm 0.8.5 tidak memuatnya), KISI 4.4 bagian 3.4"
+                                                % len(drafter)) if drafter else None},
+                 "family4": "keluarga 4 (inkling2_loop), KISI 4.4 draf 2: perhitungan = model inkling2 mlx-vlm 0.8.5"}
+    if visi_nama:
+        kartu_obj["visi"] = {"tensors": len(visi_nama), "names": "visual.* (vision_tower.* tanpa awalan, lapis -1)",
+                             "config": "vision_config di config.json tertanam (4.4 bagian 3.4)"}
+    if kartu:
+        with open(kartu, encoding="utf-8") as f:
+            kartu_obj.update(json.load(f))
+    st_obj = None
+    if selftest:
+        with open(selftest, encoding="utf-8") as f:
+            st_obj = json.load(f)
+    n = kisi_ref.write_kisi(keluar, dim=D, heads=int(tc["num_attention_heads"]), vocab=V, tensors=tensors, layers=lapis,
+                            tokenizer=None, provenance=kartu_obj, minor=4, profile=prof, digests=True,
+                            files=berkas or None, selftest=st_obj, num_experts=E, expert_dim=FF, top_k=K_,
+                            shard_bytes=int(shard_gb * (1 << 30)) if shard_gb else None)
+    if peta:
+        sha = {t[0]: hashlib.sha256(t[3]).hexdigest() for t in tensors}
+        with open(peta, "w", encoding="utf-8") as f:
+            f.write("mlx\tkisi\tsha256\n")
+            for a, b in baris_peta:
+                f.write("%s\t%s\t%s\n" % (a, b, sha[b]))
+            for a in sorted(drafter):
+                f.write("%s\t(dibuang: drafter)\t-\n" % a)
+    del tensors
+    src.tutup()
+    return n, len(baris_peta), len(drafter)
+
+
 def konversi(folder, keluar, selftest=None, kartu=None, norma="deteksi", shard_gb=None, peta=None, visi="bawa",
              mtp_dari=None, profil_versi=1):
     with open(os.path.join(folder, "config.json"), encoding="utf-8") as f:
         cfg = json.load(f)
+    if cfg.get("model_type") == "inkling2_loop":
+        if visi != "bawa" or mtp_dari or norma != "deteksi":
+            raise Gagal("Inkling 2: --visi, --mtp-dari dan --norma tidak berlaku (keluarga 4)")
+        return konversi_inkling(folder, keluar, cfg, selftest=selftest, kartu=kartu, shard_gb=shard_gb, peta=peta)
     tc = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else cfg
     tc = dict(tc)
     ne = int(tc.get("num_experts") or 0)

@@ -185,20 +185,23 @@ layer. Kind 7 in a file read as minor 0 … 3 is an unknown kind (L02, unchanged
 
 ### 3.4 Tensor names (normative for family 4)
 
-Names keep the MLX module paths, so a conversion from MLX is a byte copy. A QPACK tensor has its companions
-`.scales`, `.biases` (mode 1) or `.scales` and, with a global scale, `.weight_scale_2` (mode 2). Shapes are as in
-the MLX checkpoint; D = `dim`, E = `num_experts`.
+Names keep the MLX module paths, so a conversion from MLX is a byte copy. A language-model tensor's name is its MLX
+name with the prefix replaced as below and **one** trailing `.weight` removed (so `….attn_sconv.conv.weight` becomes
+`L<i>.attn_sconv.conv` and `….k_sconv.weight_proj.weight` becomes `L<i>.self_attn.k_sconv.weight_proj`). A QPACK
+tensor's companions are that name plus `.scales` and `.biases` (mode 1) or `.scales` and, with a global scale,
+`.weight_scale_2` (mode 2). Shapes and dtypes are those of the MLX checkpoint.
 
 Model level (layer −1): `emb` (`language_model.model.embed_tokens`), `kepala` (`language_model.lm_head`),
 `norm_akhir` (`language_model.model.norm.weight`), `embed_norm` (`language_model.model.embed_norm.weight`),
-`final_input.query`, `message_queries`.
+`final_input.query` and `message_queries` (`language_model.model.` removed).
 
 Per layer *i*: the names under `language_model.model.layers.<i>.` with that prefix replaced by `L<i>.`, for example
 `L0.self_attn.q_proj`, `L0.mlp.switch_mlp.gate_proj`, `L0.mlp.gate_weight`, `L0.mlp.e_score_correction_bias`,
 `L6.controllers.attn.down_weight`. Global layers carry `q_input_layernorm`, `k_input_layernorm`,
 `v_input_layernorm`, a `[3][D]` `attention_input.query` and the dynamic convolutions `self_attn.k_sconv.static_weight`,
-`self_attn.k_sconv.weight_proj.weight` (and `v_`); local layers carry `input_layernorm` and a `[D]`
-`attention_input.query`; the looped layers carry `controllers.{attn,k,v,mlp}.{down,forget,gain}_weight`.
+`self_attn.k_sconv.weight_proj` (and `v_`); local layers carry `input_layernorm`, a `[D]` `attention_input.query` and
+the static convolutions `self_attn.k_sconv.conv`, `self_attn.v_sconv.conv`; the looped layers carry
+`controllers.{attn,k,v,mlp}.{down,forget,gain}_weight`.
 
 Drafter: **not in 4.4.** The MLX checkpoint of Inkling 2 Mini carries a block drafter (`mtp_config`: 3 layers,
 `block_size` 8, a Markov head; tensors `layers.<j>.…` with `dflare_norm` and `*_proj_ctx`, `markov_head.…`,
@@ -210,7 +213,9 @@ tensors, and a converter drops the drafter tensors and records `profile_v2.mtp_l
 `mtp_dropped` with the reason in the provenance card (4.3 rule W01). A later minor can add the drafter once a
 reference exists.
 
-Vision (`visual.*`, Appendix A.6 of 4.3): `vision_tower.` becomes `visual.`. The vision values that are not in the
+Vision (`visual.*`, Appendix A.6 of 4.3): `vision_tower.` becomes `visual.` and the rest of the name is kept
+(including `.weight` / `.bias`; companions of a quantised matrix are `visual.<…>.weight.scales` and `.biases`, as for
+family 3). The vision values that are not in the
 profile (`vision_config`) are carried in the embedded `config.json`; for family 4 an embedded `config.json` and
 `preprocessor_config.json` are REQUIRED when the file carries `visual.*` tensors (rule W06), and engines read only
 `vision_config` from it.
@@ -250,8 +255,10 @@ and 2.4.
 
 ## 6. Reference implementation
 
-`ref/kisi_ref.py --spek 4.4` reads minors 0 … 4; `konverter/mlx_ke_kisi.py --profil 2` writes QPACK modes 2 … 4
-and family 4 from an MLX checkpoint.
+`ref/kisi_ref.py --spek 4.4` reads minors 0 … 4. `konverter/mlx_ke_kisi.py` 0.5 writes family 4 from an MLX
+checkpoint of Inkling 2 (`model_type` `inkling2_loop`, chosen from `config.json`): QPACK modes 1 and 2 as stored,
+`weight_scale_2` as global scales, vision with `config.json` and `preprocessor_config.json`, the drafter dropped and
+recorded (`profile_v2.mtp_layers`, `mtp_dropped`), W06 refusals, `--peta` with the source name of every tensor.
 
 ## 7. Evidence
 
