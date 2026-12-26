@@ -4,6 +4,8 @@ Dates are 2026. Full change lists are in each text's change appendix.
 
 ## KISI 4.4.0 — final, 27 Dec
 
+Archived on Zenodo: https://doi.org/10.5281/zenodo.25662249
+
 - New minor 4 (`spek/KISI-FORMAT-4.4.md`, a delta over 4.3.4): QPACK float modes nvfp4, mxfp4 and mxfp8 (values
   equal to `mx.dequantize` bit for bit, section 7), nvfp4 global scales, affine 1-bit, layer kind 7 and profile
   family 4 for Inkling 2 (`inkling2_loop`). The block drafter in the Inkling 2 checkpoint is not part of 4.4.

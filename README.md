@@ -146,9 +146,11 @@ Apache-2.0, as below.
 
 ## Citing
 
-See [`CITATION.cff`](CITATION.cff). Cite the version you implement, for example "KISI model file format 4.3.4".
+See [`CITATION.cff`](CITATION.cff). Cite the version you implement, for example "KISI model file format 4.4.0".
 
-> Boy Barley (2026). *KISI model file format* (4.3.4). Zenodo. https://doi.org/10.5281/zenodo.25401295
+> Boy Barley (2026). *KISI model file format* (4.4.0). Zenodo. https://doi.org/10.5281/zenodo.25662249
+>
+> Earlier text: Boy Barley (2026). *KISI model file format* (4.3.4). Zenodo. https://doi.org/10.5281/zenodo.25401295
 >
 > Earlier text: Boy Barley (2026). *KISI model file format* (4.3.3). Zenodo. https://doi.org/10.5281/zenodo.25385822
 >
