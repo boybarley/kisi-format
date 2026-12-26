@@ -1,7 +1,7 @@
 {
  "kit": "KISI-CONFORMANCE",
  "kit_version": 5,
- "note": "KISI 4.4 DRAFT 2 (22 Dec 2026), not final",
+ "note": "KISI 4.4.0, final 27 Dec 2026",
  "overrides_kit4": {
   "kit_version": 4,
   "spec": "4.3.0",
@@ -466,7 +466,7 @@
   }
  },
  "reader_minor": 4,
- "spec": "4.4.0-draft2",
+ "spec": "4.4.0",
  "vectors": [
   {
    "bytes": 77440,

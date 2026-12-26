@@ -9,7 +9,7 @@ and, in minor 3 files, strict JSON for the provenance card and the self-test (ru
 steps of 4.3 section 4); minor 0-2 files keep the 4.2 rules. Its Level 2 dump adds value_root and, for files with
 embedded state, "states" (S01/S02, 4.3 section 6). The default stays exactly 4.2.
 
-With --spek 4.4 (reader_minor=4) it reads the 4.4 DRAFT (KISI-FORMAT-4.4.md, draft 2, not final), minor 4: QPACK
+With --spek 4.4 (reader_minor=4) it reads 4.4 (KISI-FORMAT-4.4.md), minor 4: QPACK
 modes nvfp4 / mxfp4 / mxfp8 and affine 1-bit (rules Q01, Q03, Q05), layer kind 7 and profile family 4
 (inkling2_loop; rules R02, R06, L05, H07).
 
@@ -22,7 +22,7 @@ CLI:
     kisi_ref.py dump   FILE            JSON for the conformance suite (header, sections, tensors with digests)
     kisi_ref.py tensor FILE NAME [ROW] dequantised values as JSON (Q4 matrices by base name, without .qs/.sc)
     kisi_ref.py value-root FILE        value_root (4.3): SHA-256 over the logical tensor values and profile
-    add --spek 4.3 (or 4.4, draft) after the command to read as a 4.3 (4.4) reader
+    add --spek 4.3 (or 4.4) after the command to read as a 4.3 (4.4) reader
 
 Module:
     from kisi_ref import Kisi, Rejected, write_kisi
@@ -51,7 +51,7 @@ MINOR_MAX = 2                     # highest format_minor this reader understands
 SPEC = "4.2.0"
 SPEC_43 = "4.3.0"                 # reader_minor 3: final 17 Dec 2026
 SPEC_DRAFT = SPEC_43              # old name, kept for callers written before 4.3 was final
-SPEC_44 = "4.4.0-draft2"          # reader_minor 4: draft, not final
+SPEC_44 = "4.4.0"                 # reader_minor 4
 READER_MINORS = (2, 3, 4)
 ALIGN = 16384
 TENSOR_ALIGN = 64
@@ -1522,7 +1522,7 @@ def profile_v2(profile_v1, **f):
 
 
 def profile_family4(**f):
-    """4.4 (draft): a 512-byte family 4 profile, version 1 layout plus the family 4 extension; pass it to
+    """4.4: a 512-byte family 4 profile, version 1 layout plus the family 4 extension; pass it to
     profile_v2() to add the common block (version 2 is required for family 4). Keys: PROFILE_KEYS (family and
     version are set) and PROFILE4_KEYS; local_layers is a list of layer indices."""
     v1 = dict.fromkeys(PROFILE_KEYS, 0)

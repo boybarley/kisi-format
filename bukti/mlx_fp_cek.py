@@ -11,7 +11,7 @@ Untuk setiap mode x dtype bobot bf16/f16/f32 (matriks acak 48 x 256):
   C  nvfp4 dengan global_scale: tiga kandidat rumus, dicatat mana yang sama bit dengan MLX
   D  tensor expert Inkling 2 asli (lapis 0 gate_proj, bila MODEL diberikan): definisi B == mx.dequantize, plus
      bentuk dan dtype weight_scale_2, dan baris kode mlx-vlm yang memakainya
-  E  (draf 4.4) byte MLX disimpan ke file KISI minor 4 oleh ../ref/kisi_ref.py, lalu nilai pembaca referensi
+  E  (4.4) byte MLX disimpan ke file KISI minor 4 oleh ../ref/kisi_ref.py, lalu nilai pembaca referensi
      (--spek 4.4) == mx.dequantize float32 untuk ketiga mode x tiga dtype; untuk expert Inkling asli (2 expert,
      dengan weight_scale_2): nilai == fl32(g x mx.dequantize float32)
 Pemakaian: python3 -I mlx_fp_cek.py [MODEL_DIR]

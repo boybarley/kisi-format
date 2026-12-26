@@ -358,8 +358,8 @@ def mtp_dari_hf(folder_hf, p, q, tc, st_mlx, modul, kisi_ke_dasar):
     return baru, peta, kartu
 
 
-# ---------------------------------------------------------------------------------------------- Inkling 2 (KISI 4.4 draf)
-VERSI_INK = "mlx_ke_kisi.py 0.5.1 (keluarga 4, KISI 4.4 draf 2)"
+# ----------------------------------------------------------------------------------------------- Inkling 2 (KISI 4.4)
+VERSI_INK = "mlx_ke_kisi.py 0.5.2 (keluarga 4, KISI 4.4)"
 INK_MODEL = {"language_model.model.embed_tokens": "emb", "language_model.lm_head": "kepala",
              "language_model.model.norm": "norm_akhir", "language_model.model.embed_norm": "embed_norm",
              "language_model.model.final_input.query": "final_input.query",
@@ -408,7 +408,7 @@ def _gen_cfg(folder):
 
 
 def konversi_inkling(folder, keluar, cfg, selftest=None, kartu=None, shard_gb=None, peta=None):
-    """Inkling 2 (model_type inkling2_loop) -> KISI minor 4, profil keluarga 4 versi 2 (4.4 draf 2)."""
+    """Inkling 2 (model_type inkling2_loop) -> KISI minor 4, profil keluarga 4 versi 2 (KISI 4.4)."""
     tc = cfg.get("text_config") or {}
     lc = tc.get("loop_config") or {}
     vc = cfg.get("vision_config")
@@ -543,7 +543,7 @@ def konversi_inkling(folder, keluar, cfg, selftest=None, kartu=None, shard_gb=No
                                                 "fuse_weight, norm.weight) tidak ditulis: tidak ada implementasi rujukan "
                                                 "(drafter inkling_mtp mlx-vlm 0.8.5 tidak memuatnya), KISI 4.4 bagian 3.4"
                                                 % len(drafter)) if drafter else None},
-                 "family4": "keluarga 4 (inkling2_loop), KISI 4.4 draf 2: perhitungan = model inkling2 mlx-vlm 0.8.5"}
+                 "family4": "keluarga 4 (inkling2_loop), KISI 4.4: perhitungan = model inkling2 mlx-vlm 0.8.5"}
     if visi_nama:
         kartu_obj["visi"] = {"tensors": len(visi_nama), "names": "visual.* (vision_tower.* tanpa awalan, lapis -1)",
                              "config": "vision_config di config.json tertanam (4.4 bagian 3.4)"}

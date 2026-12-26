@@ -1,10 +1,10 @@
-# KISI Format Specification 4.4.0 (delta over 4.3.4) — DRAFT
+# KISI Format Specification 4.4.0 (delta over 4.3.4)
 
-Status: **draft 2, 22 Dec 2026.** Scope approved by Boy on 22 Dec 2026: the three floating-point quantisation
+Status: **final, 27 Dec 2026.** Scope approved by Boy on 22 Dec 2026: the three floating-point quantisation
 modes of MLX in QPACK, affine 1-bit, and profile family 4 for Inkling 2 (`inkling2_loop`). The points of section 9
 were decided on 22 Dec 2026 by Boy's delegation to the drafter's recommendation; point 4 (the drafter) was taken
-out after checking the reference code. The text becomes final when an independent second reader passes the kit
-(section 8).
+out after checking the reference code. Final on 27 Dec 2026: Boy approved the text, and the bihaba-serve reader
+passed kit 5 at Level 2 and Level 3 with Inkling 2 Mini (section 8).
 
 Container `KISI0004`, `format_minor` 0 … 4. Text license: CC BY 4.0. Reference code and test vectors: Apache-2.0.
 Copyright 2026 Boy Barley, Bihaba — Team Pasai Aceh.
@@ -287,9 +287,13 @@ per tensor and changes no value, digest rule or value_root. The reference conver
   Kit 3 runs as for 4.3 (`--override vektor43/MANIFEST.json`).
 - Reference reader `ref/kisi_ref.py --spek 4.4` (22 Dec 2026): kit 5 44/44, Level 2 4/4; kit 4 with the overrides
   99/99, Level 2 21/21; kit 3 71/71, Level 2 15/15; and as a 4.3 reader kit 4 still 99/99, Level 2 20/20.
-- 4.4 becomes final when Boy approves the text and the bihaba-serve reader (C++) passes kit 5 at Level 2 with no
-  open finding, as for 4.1 … 4.3. Level 3: the Inkling 2 engine reading the KISI file gives greedy output equal
-  to its run from the MLX folder.
+- Second reader (27 Dec 2026): the bihaba-serve reader (C++, `engines/kisi/kisi_reader.h`, `kisi_cek --spek 4.4`)
+  passes kit 5 44/44, Level 2 4/4, and kit 4 with the overrides 99/99, Level 2 21/21, on Linux and macOS, with no
+  open finding. It verifies every tensor of Inkling 2 Mini 4-bit written by `mlx_ke_kisi.py` (1855 tensors).
+- Level 3 (27 Dec 2026, Apple M1 Max): the Inkling 2 engine of bihaba-serve 1.10.0 reading that file gives 64 of
+  64 greedy tokens equal to its run from the MLX folder on four prompts (prose, chat, code, an image), with the
+  engine state after every visit byte-identical.
+- 4.4 became final on these results and Boy's approval of the text, as for 4.1 … 4.3.
 
 ## 9. Points decided (22 Dec 2026, by Boy's delegation to the drafter's recommendation)
 
@@ -310,3 +314,5 @@ Draft 1 (22 Dec 2026): sections 1 … 9.
 Draft 2 (22 Dec 2026): reference reader and kit 5 (section 8); L05 replaces the L01 of draft 1 (L01 is the
 layer-section size); `value_root` adds `qmode` for the float modes (section 5); points of section 9 decided; the drafter taken out of family 4 (sections 3.2 … 3.4, R06.6),
 profile bytes 368 … 511 reserved as 0.
+Final (27 Dec 2026): status line and section 8 only. No rule, rule ID, file layout, kit vector or reader behaviour
+changes from draft 2; the kit manifest names the specification `4.4.0` instead of `4.4.0-draft2`.

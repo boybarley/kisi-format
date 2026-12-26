@@ -48,10 +48,10 @@ python3 -I jalankan_sesi.py --reader 'my_reader {} {model}'   # your reader; --n
 
 `buat_vektor_sesi.py` regenerates them byte-identically.
 
-## 4.4 vectors (kit version 5, DRAFT 22 Dec 2026)
+## 4.4 vectors (kit version 5)
 
-`vektor44/` holds 44 vectors for a 4.4 reader (format_minor 4), built from the draft `spek/KISI-FORMAT-4.4.md`
-(draft 2, not final): 4 valid, 40 invalid. They cover the QPACK float modes nvfp4 / mxfp4 / mxfp8 with U8 scale
+`vektor44/` holds 44 vectors for a 4.4 reader (format_minor 4), built from `spek/KISI-FORMAT-4.4.md` (4.4.0,
+final 27 Dec 2026; the vectors are byte-identical to draft 2): 4 valid, 40 invalid. They cover the QPACK float modes nvfp4 / mxfp4 / mxfp8 with U8 scale
 bytes and nvfp4 global scales (Q01, Q03, Q05), affine 1-bit, layer kind 7 (L02, L05), profile family 4
 `inkling2_loop` (R02, R06) and `compat_minor` with minor 4 additions (H07).
 

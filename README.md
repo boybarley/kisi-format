@@ -14,11 +14,14 @@ prototype converters and small example models with reference logits. It is separ
 
 | Document | Version | Status |
 | :--- | :--- | :--- |
+| [`spek/KISI-FORMAT-4.4.md`](spek/KISI-FORMAT-4.4.md) | 4.4.0 | **Final, 27 Dec 2026.** A delta over 4.3.4: read the three together. Minor 4: QPACK float modes nvfp4 / mxfp4 / mxfp8, affine 1-bit, and profile family 4 for Inkling 2 |
 | [`spek/KISI-FORMAT-4.3.md`](spek/KISI-FORMAT-4.3.md) | 4.3.4 | **Final, 19 Dec 2026.** A delta over 4.2.0: read the two together. Freezes profile family 3 (section 11, 4.3.3); in minor 3, `heads` need not divide `dim` (section 12, 4.3.4) |
 | [`spek/KISI-FORMAT-4.2.md`](spek/KISI-FORMAT-4.2.md) | 4.2.0 | **Final.** The base text that 4.3 amends |
 | [`spek/KSESI-003.md`](spek/KSESI-003.md) | KSESI003 1.0 | Draft: portable conversation sessions for KISI models |
 
-Container magic `KISI0004`, `format_minor` 0, 1, 2 and 3. A valid minor 0, 1 or 2 file is valid under 4.3 with the
+Container magic `KISI0004`, `format_minor` 0 … 4. A valid minor 0 … 3 file is valid under 4.4 with the same contents
+and the same values, and a 4.4 reader runs kit 4 with three verdicts changed (vectors about "a minor newer than 3",
+listed in kit 5's `MANIFEST.json`). A valid minor 0, 1 or 2 file is valid under 4.3 with the
 same contents and the same values. 4.3.1, 4.3.2 and 4.3.3 change no reader rule, rule ID, file layout, kit vector or
 reader behaviour. 4.3.4 relaxes one rule (H06 in minor 3, for models such as Qwen3.5-27B): every 4.3.3 file stays
 valid with the same values, and a 4.3.3 reader rejects the newly allowed files.
@@ -32,6 +35,11 @@ of a kit and reports the result per `format_minor`. Everything below needs Pytho
 cd kesesuaian
 M="python3 -I ../ref/kisi_ref.py"     # the reference reader; put your own reader command here
 
+# Kit 5 (KISI 4.4): 44 vectors, 4 valid and 40 invalid; then kit 4 as read by a 4.4 reader
+python3 -I jalankan.py vektor44 --reader "mine=$M check {} --spek 4.4" --dump "mine=$M dump {} --spek 4.4"
+python3 -I jalankan.py vektor43 --override vektor44/MANIFEST.json --reader "mine=$M check {} --spek 4.4" \
+    --dump "mine=$M dump {} --spek 4.4"
+
 # Kit 4 (KISI 4.3): 99 vectors, 20 valid and 79 invalid
 python3 -I jalankan.py vektor43 --reader "mine=$M check {} --spek 4.3" \
     --verify "mine=$M verify {} --spek 4.3" --dump "mine=$M dump {} --spek 4.3"
@@ -43,11 +51,12 @@ python3 -I jalankan.py vektor --override vektor43/MANIFEST.json --reader "mine=$
 # Session vectors (KSESI003), optional
 python3 -I jalankan_sesi.py
 
-# Rebuild kit 4 and check that every vector is byte-identical
+# Rebuild kit 4 and kit 5 and check that every vector is byte-identical
 python3 -I buat_vektor43.py /tmp/v43 vektor && diff -r vektor43 /tmp/v43
+python3 -I buat_vektor44.py /tmp/v44 vektor43 && diff -r vektor44 /tmp/v44
 ```
 
-`--spek 4.3` is an option of the reference reader; leave it out for a reader that does not take it. `--verify`
+`--spek 4.3` and `--spek 4.4` are options of the reference reader; leave it out for a reader that does not take it. `--verify`
 covers the payload-hash rule D03 and `--dump` the Level 2 value comparison (spec 4.2 section 14, 4.3 Appendix A.7).
 The rule each invalid vector breaks is in `MANIFEST.json` (`rule`), for readers that also compare rule IDs.
 
@@ -68,10 +77,10 @@ purpose: never trust it for anything.
 
 | Implementation | Language | Claim |
 | :--- | :--- | :--- |
-| [`ref/kisi_ref.py`](ref/kisi_ref.py) | Python | Reference reader and writer: `check`, `verify`, `dump`, `tensor`, `value-root`. `--spek 4.3` reads minor 3; without it, it is exactly the 4.2 reader |
-| [bihaba-serve](https://github.com/boybarley/bihaba-serve) | C++/Metal | Independent second reader. KISI 4.3 Level 2, minors 0–3: kit 4 97/97 on Linux and macOS. Level 3 with the example models in `contoh/` passed. The engine runs Qwen3.5 dense and MoE hybrid models |
+| [`ref/kisi_ref.py`](ref/kisi_ref.py) | Python | Reference reader and writer: `check`, `verify`, `dump`, `tensor`, `value-root`. `--spek 4.3` reads minor 3 and `--spek 4.4` minor 4; without them, it is exactly the 4.2 reader |
+| [bihaba-serve](https://github.com/boybarley/bihaba-serve) | C++/Metal | Independent second reader. KISI 4.4 Level 2, minors 0–4: kit 5 44/44 and kit 4 (as a 4.4 reader) 99/99 on Linux and macOS. Level 3 with the example models in `contoh/` passed, and Inkling 2 Mini from a `.kisi4` gives the same greedy tokens and engine state as from its MLX folder. The engine runs Qwen3.5 dense and MoE hybrid models, Qwen4 MoE and Inkling 2 |
 
-4.3 became final when bihaba-serve passed kit 4 as an independent second reader. To add your implementation, open
+4.3 became final when bihaba-serve passed kit 4 as an independent second reader, and 4.4 when it passed kit 5. To add your implementation, open
 an issue or a pull request with your claim and the runner output.
 
 ## Measured results
@@ -102,13 +111,14 @@ new persona. These are single-machine figures from one implementation.
 | `ref/ed25519_ref.py` | Ed25519 (RFC 8032) used by the reference code for signatures |
 | `ref/ksesi_ref.py` | KSESI003 session reader and writer |
 | `kesesuaian/` | Conformance kits ("kesesuaian" is Indonesian for conformance); see [`kesesuaian/README.md`](kesesuaian/README.md) |
+| `kesesuaian/vektor44/` | Kit 5 (spec 4.4.0): 44 vectors with `MANIFEST.json`, including the kit-4 overrides for a 4.4 reader |
 | `kesesuaian/vektor43/` | Kit 4 (spec 4.3.0 … 4.3.4): 99 vectors with `MANIFEST.json` |
 | `kesesuaian/vektor/` | Kit 3 (spec 4.2.0): 135 vectors, 15 valid and 120 invalid |
 | `kesesuaian/vektor_sesi/` | 23 KSESI003 session vectors (rules E01 … E10) |
 | `kesesuaian/jalankan.py`, `jalankan_sesi.py` | Runners: test any reader command against the kits |
 | `kesesuaian/buat_vektor*.py`, `vektor42.py` | Builders: every vector rebuilds byte-identically on any machine |
 | `kesesuaian/adaptor/periksa_c.c` | Example adaptor that wraps a C validator for the runner |
-| `konverter/` | Prototype converters: Hugging Face safetensors → KISI (`kisi_konversi.py`), MLX checkpoints → KISI by byte copy (`mlx_ke_kisi.py`, `--profil 2` for 4.3, Qwen4 as profile family 3), RoPE scaling helpers (`rope_kisi.py`) and the writer-rule tests W01/W02 (`uji_aturan_43.py`). Comments and messages are in Indonesian |
+| `konverter/` | Prototype converters: Hugging Face safetensors → KISI (`kisi_konversi.py`), MLX checkpoints → KISI by byte copy (`mlx_ke_kisi.py`, `--profil 2` for 4.3, Qwen4 as profile family 3, Inkling 2 as profile family 4), RoPE scaling helpers (`rope_kisi.py`) and the writer-rule tests W01/W02 (`uji_aturan_43.py`). Comments and messages are in Indonesian |
 | `contoh/` | Example models with random weights, float64 reference logits and state tests: `cek_logit.py`, `cek_state.py`; see [`contoh/README.md`](contoh/README.md) |
 | `contoh/alat/` | numpy reference engine that recomputes the reference data of `contoh/` bit for bit (`hitung_ulang.py`) |
 | `bukti/` | Evidence cited by spec 4.2 (section 5.6, Appendix A.3): MLX quantised weights are stored byte for byte and give the same f32 values (`mlx_ke_kisi_cek.py`, needs MLX; output in `mlx_ke_kisi_hasil.txt`); see [`bukti/README.md`](bukti/README.md) |
@@ -126,8 +136,8 @@ attach a file or a short script that shows the case when you can.
   version and listed in its change appendix.
 - **Format changes** go into the next minor version. A change is accepted with the reference reader updated, new
   conformance vectors that break exactly one rule each, the existing vectors left byte-identical, and an
-  independent second reader passing the new kit before the text is called final. This is how 4.1, 4.2 and 4.3
-  were finalised.
+  independent second reader passing the new kit before the text is called final. This is how 4.1, 4.2, 4.3 and
+  4.4 were finalised.
 - Pull requests are welcome for the reference code, the kits, the converters and the examples. Run both kits
   before you open one and keep the vectors byte-identical unless the change is about them.
 

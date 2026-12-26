@@ -2,6 +2,24 @@
 
 Dates are 2026. Full change lists are in each text's change appendix.
 
+## KISI 4.4.0 — final, 27 Dec
+
+- New minor 4 (`spek/KISI-FORMAT-4.4.md`, a delta over 4.3.4): QPACK float modes nvfp4, mxfp4 and mxfp8 (values
+  equal to `mx.dequantize` bit for bit, section 7), nvfp4 global scales, affine 1-bit, layer kind 7 and profile
+  family 4 for Inkling 2 (`inkling2_loop`). The block drafter in the Inkling 2 checkpoint is not part of 4.4.
+  Writer recommendation, not a rule: tensors of 16 KiB or more on a 16 KiB boundary, so an engine can map them
+  without copying.
+- A valid minor 0 … 3 file is valid under 4.4 with the same contents and values.
+- Kit version 5 (`kesesuaian/vektor44/`, `buat_vektor44.py`): 44 vectors, 4 valid and 40 invalid, plus three
+  kit-4 verdicts that change for a 4.4 reader. Kits 3 and 4 are unchanged.
+- `ref/kisi_ref.py --spek 4.4`: kit 5 44/44, Level 2 4/4; kit 4 as a 4.4 reader 99/99, Level 2 21/21.
+- Second reader: bihaba-serve (C++) passes the same on Linux and macOS. Level 3: Inkling 2 Mini 4-bit from a
+  `.kisi4` gives 64 of 64 greedy tokens equal to its MLX folder on four prompts, with the engine state after every
+  visit byte-identical, decode within 1.2 % and loading 0.2 s instead of 2.2 s without copying weights.
+- `konverter/mlx_ke_kisi.py` 0.5.2: Inkling 2 to profile family 4 by byte copy, the drafter dropped and recorded in
+  the provenance card; tensors of 16 KiB or more aligned to 16 KiB for every family; `processor_config.json`
+  accepted as the image settings file.
+
 ## Converter, 19 Dec (no specification change)
 
 - `konverter/mlx_ke_kisi.py`: with the vision tower kept, `preprocessor_config.json` and

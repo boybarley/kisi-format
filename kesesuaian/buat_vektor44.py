@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Boy Barley, Bihaba — Team Pasai Aceh
-"""Build the 4.4 DRAFT conformance vectors (kit version 5): format_minor 4, QPACK float modes, affine 1-bit,
+"""Build the 4.4 conformance vectors (kit version 5): format_minor 4, QPACK float modes, affine 1-bit,
 layer kind 7 and profile family 4.
 
     python3 -I buat_vektor44.py OUT_DIR [KIT4_DIR]
@@ -14,7 +14,7 @@ by the pure-Python path of the reference reader, and must be equal bit for bit.
 With KIT4_DIR, the 4.4 reader runs every kit-4 vector and the differences go to MANIFEST.json "overrides_kit4"
 (jalankan.py --override). The script stops if any kit-4 vector other than those in EXPECTED_FLIPS changes its verdict.
 
-KISI 4.4 is a DRAFT (spek/KISI-FORMAT-4.4.md, draft 2): this kit is not final.
+KISI 4.4.0 (spek/KISI-FORMAT-4.4.md) is final since 27 Dec 2026; the vectors are those of draft 2, byte-identical.
 """
 import json
 import os
@@ -329,7 +329,7 @@ def main(out, kit4=None):
         buf, shards = build_one(kw, mut, vid)
         vectors.append((vid, buf, shards, False, rule, desc, kw["minor"]))
     manifest = {"kit": "KISI-CONFORMANCE", "spec": K.SPEC_44, "kit_version": KIT, "reader_minor": 4,
-                "note": "KISI 4.4 DRAFT 2 (22 Dec 2026), not final", "vectors": []}
+                "note": "KISI 4.4.0, final 27 Dec 2026", "vectors": []}
     vectors.sort(key=lambda v: (not v[3], v[0]))
     for vid, buf, shards, valid, rule, desc, minor in vectors:
         path = os.path.join(out, vid + ".kisi4")
